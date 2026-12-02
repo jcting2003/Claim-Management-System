@@ -1,0 +1,795 @@
+<div class="app-shell">
+  @if (mobileNav()) {
+    <button
+      class="nav-scrim"
+      aria-label="Close navigation"
+      (click)="mobileNav.set(false)"
+    ></button>
+  }
+  <aside class="sidebar" [class.open]="mobileNav()">
+    <a
+      class="brand"
+      href="#"
+      (click)="$event.preventDefault(); navigate('claims')"
+      ><span class="brand-symbol"><ui-icon name="shield" /></span>assure<span
+        class="brand-dot"
+        >.</span
+      ></a
+    >
+    <div class="workspace-label">CLAIMS WORKSPACE</div>
+    <nav aria-label="Main navigation">
+      <button
+        [class.active]="screen() === 'claims'"
+        (click)="navigate('claims')"
+      >
+        <ui-icon name="claims" /><span>{{
+          isClaimant() ? "My claims" : "Claims"
+        }}</span>
+        @if (!isClaimant() && activeCount()) {
+          <span class="nav-count">{{ activeCount() }}</span>
+        }
+      </button>
+      @if (isClaimant()) {
+        <button
+          [class.active]="screen() === 'policies'"
+          (click)="navigate('policies')"
+        >
+          <ui-icon name="policy" />My policies
+        </button>
+      }
+      @if (isManager()) {
+        <button [class.active]="screen() === 'team'" (click)="navigate('team')">
+          <ui-icon name="team" />Team workload
+        </button>
+        <button
+          [class.active]="screen() === 'reports'"
+          (click)="navigate('reports')"
+        >
+          <ui-icon name="chart" />Reports & insights
+        </button>
+      }
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="sidebar-note">
+        <span class="live-dot"></span>Local prototype
+        <p>Fictional demonstration accounts.</p>
+      </div>
+      <button class="help-button" (click)="help.set(!help())">
+        <ui-icon name="help" />Help & guidance
+      </button>
+      <div class="profile">
+        <span class="avatar">{{
+          isClaimant() ? "PH" : isManager() ? "TM" : "CO"
+        }}</span>
+        <div>
+          <strong>{{ roleLabel() }}</strong
+          ><span>{{ marketName() }} workspace</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="main-shell">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <button
+          class="icon-button mobile-menu"
+          aria-label="Open navigation"
+          (click)="mobileNav.set(true)"
+        >
+          <ui-icon name="menu" /></button
+        ><span>Workspace</span><ui-icon name="right" /><strong>{{
+          screen() === "policies"
+            ? "My policies"
+            : screen() === "team"
+              ? "Team workload"
+              : screen() === "reports"
+                ? "Reports & insights"
+                : "Claims"
+        }}</strong>
+      </div>
+      <div class="topbar-tools">
+        @if (actor() && !switching()) {
+          <claim-notifications
+            (openClaim)="
+              focusRequirement.set($event.requirementId ?? null);
+              selectedTab.set($event.tab);
+              selected.set($event.id)
+            "
+          />
+        }
+        <span class="demo-tag">LOCAL DEMO</span
+        ><label class="sr-only" for="market">Demo market</label
+        ><select
+          id="market"
+          [ngModel]="market()"
+          (ngModelChange)="market.set($event); enter()"
+          [disabled]="switching()"
+        >
+          <option value="th">Thailand</option>
+          <option value="hk">Hong Kong SAR</option>
+          <option value="id">Indonesia</option>
+          <option value="nz">New Zealand</option>
+          <option value="kr">South Korea</option>
+          <option value="tw">Taiwan</option></select
+        ><span class="topbar-divider"></span
+        ><label class="sr-only" for="role">Demo role</label
+        ><select
+          id="role"
+          [ngModel]="demoRole()"
+          (ngModelChange)="demoRole.set($event); enter()"
+          [disabled]="switching()"
+        >
+          <option value="manager">Team manager</option>
+          <option value="motor">Motor officer</option>
+          <option value="property">Property officer</option>
+          <option value="claimant">Claimant</option></select
+        ><span class="avatar small">{{
+          isClaimant() ? "PH" : isManager() ? "TM" : "CO"
+        }}</span>
+      </div>
+    </header>
+    <main>
+      @if (help()) {
+        <div class="info-banner">
+          <ui-icon name="help" />
+          <div>
+            <strong>Explore the workspace</strong>
+            <p>
+              Use the demo role switcher to see each experience. Select a claim
+              to review its progress, documents and conversation. All accounts
+              and policies are fictional.
+            </p>
+          </div>
+          <button
+            class="icon-button"
+            aria-label="Close guidance"
+            (click)="help.set(false)"
+          >
+            <ui-icon name="close" />
+          </button>
+        </div>
+      }
+      @if (error()) {
+        <div class="error-banner" role="alert">
+          <span>{{ error() }}</span
+          ><button (click)="actor() ? load() : enter()">Try again</button>
+        </div>
+      }
+      @if (switching()) {
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">YOUR WORKSPACE</div>
+            <h1>Getting things ready<span class="muted">.</span></h1>
+            <p>Connecting to your {{ marketName() }} claims workspace.</p>
+          </div>
+        </div>
+        <div class="skeleton-grid">
+          <div></div>
+          <div></div>
+          <div></div>
+          <div></div>
+        </div>
+        <div class="skeleton-table"></div>
+      } @else if (actor()) {
+        @if (screen() === "claims") {
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">
+                {{
+                  isClaimant()
+                    ? "HERE WHEN YOU NEED US"
+                    : marketName().toUpperCase() + " OPERATIONS"
+                }}
+              </div>
+              <h1>
+                {{ isClaimant() ? "Your claims, in one place" : "Claims" }}
+              </h1>
+              <p>
+                {{
+                  isClaimant()
+                    ? "Stay up to date, share documents and get the support you need."
+                    : "A clear view of every claim. A better experience for everyone."
+                }}
+              </p>
+            </div>
+            <div class="heading-actions">
+              <button
+                class="button secondary"
+                (click)="load()"
+                [disabled]="loading()"
+              >
+                <ui-icon name="refresh" />Refresh
+              </button>
+              @if (isClaimant()) {
+                <button class="button primary" (click)="startClaim()">
+                  <ui-icon name="plus" />Make a claim
+                </button>
+              }
+            </div>
+          </div>
+          @if (!isClaimant()) {
+            <section class="stats-grid" aria-label="Team claims overview">
+              @for (stat of stats(); track stat.label) {
+                <article class="stat-card">
+                  <div>
+                    <span class="stat-label">{{ stat.label }}</span
+                    ><strong>{{ stat.value }}</strong
+                    ><span class="stat-caption">{{ stat.caption }}</span>
+                  </div>
+                  <span class="stat-icon" [class]="'stat-icon ' + stat.tone"
+                    ><ui-icon [name]="stat.icon"
+                  /></span>
+                </article>
+              }
+            </section>
+          } @else {
+            <section class="customer-banner">
+              <span class="customer-banner-icon"
+                ><ui-icon name="policy"
+              /></span>
+              <div>
+                <h2>A little clarity goes a long way.</h2>
+                <p>
+                  Follow your claim from submission to settlement. We’ll show
+                  you when something needs your attention.
+                </p>
+              </div>
+              <button class="button white" (click)="navigate('policies')">
+                View my policies<ui-icon name="arrow" />
+              </button>
+            </section>
+          }
+          <section class="panel claims-panel" aria-labelledby="claims-title">
+            <div class="panel-title-row">
+              <div class="inline-heading">
+                <h2 id="claims-title">
+                  {{ isClaimant() ? "My claims" : "Claim register" }}
+                </h2>
+                <span class="count-badge">{{ claims().totalElements }}</span>
+              </div>
+              <span class="subtle-text">{{
+                isClaimant()
+                  ? "Your claims and their latest updates"
+                  : marketName() + " team"
+              }}</span>
+            </div>
+            <div class="table-toolbar">
+              <div class="table-tabs" role="group" aria-label="Claim status">
+                <button
+                  [class.active]="status() === ''"
+                  (click)="setStatus('')"
+                >
+                  All claims</button
+                ><button
+                  [class.active]="status() === 'UNDER_REVIEW'"
+                  (click)="setStatus('UNDER_REVIEW')"
+                >
+                  In review</button
+                ><button
+                  [class.active]="status() === 'INFORMATION_NEEDED'"
+                  (click)="setStatus('INFORMATION_NEEDED')"
+                >
+                  Needs attention</button
+                ><button
+                  [class.active]="status() === 'SETTLED'"
+                  (click)="setStatus('SETTLED')"
+                >
+                  Settled
+                </button>
+              </div>
+              <div class="filter-controls">
+                <label class="search-box"
+                  ><ui-icon name="search" /><input
+                    type="search"
+                    placeholder="Search this page…"
+                    aria-label="Search claims on this page"
+                    [ngModel]="search()"
+                    (ngModelChange)="search.set($event)"
+                /></label>
+                @if (!isClaimant()) {
+                  <label class="filter-select"
+                    ><ui-icon name="filter" /><select
+                      aria-label="Assignment filter"
+                      [ngModel]="assignment()"
+                      (ngModelChange)="setAssignment($event)"
+                    >
+                      <option value="">Team queue</option>
+                      @if (!isManager()) {
+                        <option value="mine">My claims</option>
+                      }
+                      <option value="unassigned">Unassigned</option>
+                    </select></label
+                  >
+                }
+              </div>
+            </div>
+            <div class="table-wrap" [attr.aria-busy]="loading()">
+              <table class="claims-table">
+                <thead>
+                  <tr>
+                    <th>Claim reference</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Next step</th>
+                    <th>Submitted</th>
+                    <th><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (claim of rows(); track claim.id) {
+                    <tr>
+                      <td>
+                        <div class="claim-ref">
+                          <span
+                            class="type-icon"
+                            [class.property]="claim.claimType === 'PROPERTY'"
+                            ><ui-icon
+                              [name]="
+                                claim.claimType === 'MOTOR' ? 'car' : 'home'
+                              "
+                          /></span>
+                          <div>
+                            <strong>{{ claim.reference }}</strong
+                            ><span>{{
+                              claim.claimType === "MOTOR"
+                                ? "Motor insurance"
+                                : "Property insurance"
+                            }}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span class="type-text">{{
+                          claim.claimType === "MOTOR" ? "Motor" : "Property"
+                        }}</span>
+                      </td>
+                      <td>
+                        <span
+                          class="status-badge"
+                          [attr.data-status]="claim.status"
+                          ><i></i>{{ statusLabel(claim.status) }}</span
+                        >
+                      </td>
+                      <td class="next-step">{{ nextStep(claim.status) }}</td>
+                      <td class="date-cell">
+                        {{ claim.createdAt | date: "dd MMM yyyy"
+                        }}<span>{{ claim.createdAt | date: "HH:mm" }}</span>
+                      </td>
+                      <td>
+                        @if (
+                          actor()?.role === "OFFICER" && assignment() !== "mine"
+                        ) {
+                          <span class="subtle-text">Team summary</span>
+                        } @else {
+                          <button
+                            class="row-action"
+                            [attr.aria-label]="'View ' + claim.reference"
+                            (click)="selected.set(claim.id)"
+                          >
+                            View<ui-icon name="right" />
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="6">
+                        <div class="empty-state">
+                          <span class="empty-icon"
+                            ><ui-icon name="claims"
+                          /></span>
+                          <h3>
+                            {{
+                              search()
+                                ? "No matches on this page"
+                                : "No claims to show"
+                            }}
+                          </h3>
+                          <p>
+                            {{
+                              search()
+                                ? "Try a different reference or clear your search."
+                                : isClaimant()
+                                  ? "Your submitted claims will appear here."
+                                  : "Claims matching this view will appear here."
+                            }}
+                          </p>
+                          @if (isClaimant() && !search()) {
+                            <button
+                              class="button primary"
+                              (click)="startClaim()"
+                            >
+                              Make your first claim<ui-icon name="arrow" />
+                            </button>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <div class="table-footer">
+              <span
+                >{{
+                  claims().totalElements
+                    ? "Showing " +
+                      (page() * pageSize + 1) +
+                      "–" +
+                      (page() * pageSize + claims().items.length) +
+                      " of " +
+                      claims().totalElements +
+                      " claims"
+                    : "0 claims"
+                }}
+                @if (search()) {
+                  · {{ rows().length }} matches on this page
+                }
+              </span>
+              <div class="pagination">
+                <button
+                  class="icon-button"
+                  aria-label="Previous page"
+                  [disabled]="page() === 0 || loading()"
+                  (click)="changePage(-1)"
+                >
+                  <ui-icon name="left" /></button
+                ><span class="page-number">{{ page() + 1 }}</span
+                ><span>of {{ claims().totalPages || 1 }}</span
+                ><button
+                  class="icon-button"
+                  aria-label="Next page"
+                  [disabled]="page() + 1 >= claims().totalPages || loading()"
+                  (click)="changePage(1)"
+                >
+                  <ui-icon name="right" />
+                </button>
+              </div>
+            </div>
+          </section>
+          <div class="page-footnote">
+            <ui-icon name="lock" /><span>{{
+              isClaimant()
+                ? "Only you and your claims team can access your claim details."
+                : "Access is scoped to your market and assigned responsibilities."
+            }}</span
+            ><span class="right-note">Assure · Claims workspace</span>
+          </div>
+        }
+        @if (screen() === "policies") {
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">YOUR PROTECTION</div>
+              <h1>My policies</h1>
+              <p>
+                Your cover, clearly organised. Choose a policy to report an
+                incident.
+              </p>
+            </div>
+          </div>
+          <section class="policy-grid">
+            @for (policy of policies(); track policy.id) {
+              <article class="panel policy-card">
+                <div class="policy-card-top">
+                  <span class="large-type-icon"
+                    ><ui-icon
+                      [name]="
+                        policy.claimType === 'MOTOR' ? 'car' : 'home'
+                      " /></span
+                  ><span class="status-badge" data-status="SETTLED"
+                    ><i></i>2026 cover</span
+                  >
+                </div>
+                <span class="eyebrow">{{ policy.policyNumber }}</span>
+                <h2>
+                  {{
+                    policy.claimType === "MOTOR"
+                      ? "Motor protection"
+                      : "Home & property"
+                  }}
+                </h2>
+                <p>{{ policy.insuredAsset }}</p>
+                <dl class="policy-facts">
+                  <div>
+                    <dt>Coverage period</dt>
+                    <dd>
+                      {{ policy.coverageStart | date: "dd MMM yyyy" : "UTC" }} —
+                      {{ policy.coverageEnd | date: "dd MMM yyyy" : "UTC" }}
+                      <small>(end exclusive)</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Policy currency</dt>
+                    <dd>{{ policy.currency }}</dd>
+                  </div>
+                </dl>
+                <button
+                  class="button primary full"
+                  (click)="startClaim(policy.id)"
+                >
+                  Make a claim<ui-icon name="arrow" />
+                </button>
+                <p class="policy-disclaimer">
+                  Fictional demo policy. Cover is assessed by your claims
+                  officer.
+                </p>
+              </article>
+            }
+          </section>
+        }
+        @if (screen() === "team") {
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">
+                {{ marketName().toUpperCase() }} OPERATIONS
+              </div>
+              <h1>A balanced workload.</h1>
+              <p>
+                Manage your team’s capacity and the claim types each officer can
+                handle.
+              </p>
+            </div>
+            <span class="status-badge" data-status="UNDER_REVIEW"
+              >{{ unassignedCount() }} unassigned</span
+            >
+          </div>
+          <section class="panel">
+            <div class="panel-title-row">
+              <div class="inline-heading">
+                <h2>Claims team</h2>
+                <span class="count-badge">{{ officers().length }}</span>
+              </div>
+              <span class="subtle-text"
+                >Click a qualification to update readiness</span
+              >
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Team member</th>
+                    <th>Specialism</th>
+                    <th>Active workload</th>
+                    <th>Qualifications</th>
+                    <th>Capacity</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (o of officers(); track o.id) {
+                    <tr>
+                      <td>
+                        <div class="claim-ref">
+                          <span class="avatar light">{{
+                            o.primarySpecialism === "MOTOR" ? "MO" : "PO"
+                          }}</span>
+                          <div>
+                            <strong>{{ officerName(o) }}</strong
+                            ><span>{{ o.displayName }}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        {{
+                          o.primarySpecialism === "MOTOR" ? "Motor" : "Property"
+                        }}
+                      </td>
+                      <td>
+                        <div class="workload-cell">
+                          <strong
+                            >{{ o.activeClaims }}
+                            <span>/ {{ o.capacity }} claims</span></strong
+                          >
+                          <div class="capacity-track">
+                            <i
+                              [style.width.%]="
+                                o.capacity
+                                  ? (o.activeClaims / o.capacity) * 100
+                                  : 0
+                              "
+                            ></i>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="qualification-list">
+                          @for (cap of o.capabilities; track cap.claimType) {
+                            <button
+                              class="qualification"
+                              [class.qualified]="cap.readiness === 'QUALIFIED'"
+                              [disabled]="savingOfficer() === o.id"
+                              (click)="
+                                capability(o, cap.claimType, cap.readiness)
+                              "
+                              [attr.aria-label]="
+                                cap.claimType +
+                                ' ' +
+                                cap.readiness +
+                                ' for ' +
+                                officerName(o) +
+                                '; click to change'
+                              "
+                            >
+                              <ui-icon
+                                [name]="
+                                  cap.readiness === 'QUALIFIED'
+                                    ? 'check'
+                                    : 'clock'
+                                "
+                              />{{
+                                cap.claimType === "MOTOR"
+                                  ? "Motor"
+                                  : "Property"
+                              }}<span>{{
+                                cap.readiness === "QUALIFIED"
+                                  ? "Qualified"
+                                  : "In training"
+                              }}</span>
+                            </button>
+                          }
+                        </div>
+                      </td>
+                      <td>
+                        <div class="capacity-editor">
+                          <input
+                            #capacity
+                            type="number"
+                            min="0"
+                            max="100"
+                            [value]="o.capacity"
+                            [attr.aria-label]="'Capacity for ' + officerName(o)"
+                          /><button
+                            class="text-button"
+                            [disabled]="savingOfficer() === o.id"
+                            (click)="saveCapacity(o, capacity.value)"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <div class="info-banner quiet">
+            <ui-icon name="help" />
+            <p>
+              New claims go to qualified specialists first. Qualified colleagues
+              can help when specialists are at capacity. Officers in training
+              are not assigned live claims.
+            </p>
+          </div>
+        }
+        @if (screen() === "reports") {
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">
+                {{ marketName().toUpperCase() }} OPERATIONS
+              </div>
+              <h1>Reports & insights</h1>
+              <p>
+                Understand current exposure and your team’s decisions over the
+                last 30 days.
+              </p>
+            </div>
+            <button class="button secondary" (click)="load()">
+              <ui-icon name="refresh" />Refresh
+            </button>
+          </div>
+          <section class="stats-grid three">
+            <article class="stat-card">
+              <div>
+                <span class="stat-label">Decisions made</span
+                ><strong>{{ performance()?.decidedCount ?? 0 }}</strong
+                ><span class="stat-caption">Last 30 days</span>
+              </div>
+              <span class="stat-icon blue"><ui-icon name="check" /></span>
+            </article>
+            <article class="stat-card">
+              <div>
+                <span class="stat-label">Approved claims</span
+                ><strong>{{ performance()?.approvedCount ?? 0 }}</strong
+                ><span class="stat-caption">Includes settled claims</span>
+              </div>
+              <span class="stat-icon green"><ui-icon name="policy" /></span>
+            </article>
+            <article class="stat-card">
+              <div>
+                <span class="stat-label">Average decision time</span
+                ><strong
+                  >{{
+                    performance()?.averageDecisionDurationHours === null
+                      ? "—"
+                      : (performance()?.averageDecisionDurationHours
+                        | number: "1.1-1")
+                  }}<small> hrs</small></strong
+                ><span class="stat-caption"
+                  >Includes time awaiting information</span
+                >
+              </div>
+              <span class="stat-icon violet"><ui-icon name="clock" /></span>
+            </article>
+          </section>
+          <section class="panel">
+            <div class="panel-title-row">
+              <h2>Outstanding exposure</h2>
+              <span class="subtle-text"
+                >Amounts stay separated by currency</span
+              >
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Currency</th>
+                    <th>Estimated during review</th>
+                    <th>Approved, awaiting payment</th>
+                    <th>Not yet estimated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (e of exposures(); track e.currency) {
+                    <tr>
+                      <td>
+                        <strong>{{ e.currency }}</strong>
+                      </td>
+                      <td>{{ e.estimatedOutstanding | number: "1.2-2" }}</td>
+                      <td>{{ e.approvedUnpaid | number: "1.2-2" }}</td>
+                      <td>{{ e.unestimatedCount }} claims</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4">
+                        <div class="empty-state">
+                          <h3>No exposure to report yet</h3>
+                          <p>
+                            Claims will appear here as they are submitted and
+                            assessed.
+                          </p>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <div class="info-banner quiet">
+            <ui-icon name="help" />
+            <p>
+              Estimates are provisional. Approved amounts replace estimates, and
+              settled or rejected claims contribute no outstanding exposure.
+            </p>
+          </div>
+        }
+      }
+    </main>
+  </div>
+</div>
+@if (toast()) {
+  <div class="toast" role="status"><ui-icon name="check" />{{ toast() }}</div>
+}
+@if (selected() && actor()) {
+  <claim-detail
+    [initialTab]="selectedTab()"
+    [requirementId]="focusRequirement()"
+    [claimId]="selected()!"
+    [actor]="actor()!"
+    (closed)="
+      selected.set(null);
+      focusRequirement.set(null);
+      selectedTab.set('overview')
+    "
+    (changed)="updated()"
+    (tabChanged)="selectedTab.set($event)"
+  />
+}
+@if (newClaim()) {
+  <new-claim
+    [policies]="policies()"
+    [policyId]="chosenPolicy()"
+    (closed)="newClaim.set(false)"
+    (created)="created($event)"
+  />
+}

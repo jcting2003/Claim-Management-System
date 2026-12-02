@@ -1,0 +1,21 @@
+{
+ "version":"demo-1",
+ "items":{
+  "DAMAGE_PHOTOS":{"title":"Damage photographs","guidance":"Provide clear photographs of the damage and its surroundings."},
+  "REPAIR_QUOTATION":{"title":"Repair quotation","guidance":"Include the proposed repair items and total."},
+  "POLICE_REPORT":{"title":"Police report","guidance":"Provide the report for the theft, when available."},
+  "OWNERSHIP":{"title":"Ownership evidence","guidance":"Provide evidence identifying the stolen vehicle."},
+  "MISSING_PROPERTY":{"title":"List of missing property","guidance":"Describe the missing items."},
+  "INCIDENT_EVIDENCE":{"title":"Incident description or evidence photos","guidance":"Provide an account of the incident or supporting photographs."},
+  "OTHER":{"title":"Other supporting documents","guidance":"Add supplementary evidence relevant to the claim."}
+ },
+ "templates":{
+   "*/MOTOR/COLLISION":["DAMAGE_PHOTOS","REPAIR_QUOTATION"],
+   "*/MOTOR/GLASS":["DAMAGE_PHOTOS","REPAIR_QUOTATION"],
+   "*/MOTOR/THEFT":["POLICE_REPORT","OWNERSHIP"],
+   "*/PROPERTY/FIRE":["DAMAGE_PHOTOS","REPAIR_QUOTATION"],
+   "*/PROPERTY/FLOOD":["DAMAGE_PHOTOS","REPAIR_QUOTATION"],
+   "*/PROPERTY/THEFT":["POLICE_REPORT","MISSING_PROPERTY"],
+   "*/PROPERTY/OTHER":["INCIDENT_EVIDENCE"], "*/MOTOR/OTHER":["INCIDENT_EVIDENCE"]
+ }
+}

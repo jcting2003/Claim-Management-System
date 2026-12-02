@@ -1,0 +1,370 @@
+<dialog
+  #dialog
+  aria-labelledby="detail-title"
+  class="detail-dialog"
+  (cancel)="dismiss($event)"
+>
+  <div class="dialog-heading">
+    <div>
+      <span class="eyebrow">CLAIM DETAILS</span>
+      <h2 id="detail-title">{{ claim()?.reference || "Loading claim…" }}</h2>
+    </div>
+    <div class="heading-actions">
+      <button
+        class="icon-button"
+        aria-label="Refresh claim"
+        [disabled]="loading() || busy() || documentEditing"
+        (click)="refresh()"
+      >
+        <ui-icon name="refresh" /></button
+      ><button
+        class="icon-button"
+        aria-label="Close claim details"
+        [disabled]="busy()"
+        (click)="dismiss()"
+      >
+        <ui-icon name="close" />
+      </button>
+    </div>
+  </div>
+  <div class="detail-scroll">
+    @if (error()) {
+      <div class="error-banner" role="alert">{{ error() }}</div>
+    }
+    @if (notice()) {
+      <div class="success-banner" role="status">{{ notice() }}</div>
+    }
+    @if (claim(); as c) {
+      <div class="detail-summary">
+        <span class="status-badge" [attr.data-status]="c.status"
+          ><i></i>{{ statusLabel(c.status) }}</span
+        ><span class="subtle-text"
+          >{{ c.claimType === "MOTOR" ? "Motor" : "Property" }} insurance</span
+        >
+        <h3>{{ c.nextAction.message }}</h3>
+        <p>Submitted {{ c.createdAt | date: "dd MMM yyyy, HH:mm" }}</p>
+      </div>
+      <div class="detail-tabs" role="group" aria-label="Claim sections">
+        <button
+          [class.active]="tab() === 'overview'"
+          (click)="changeTab('overview')"
+        >
+          Overview</button
+        ><button
+          [class.active]="tab() === 'messages'"
+          (click)="changeTab('messages')"
+        >
+          Conversation <span>{{ messages().length }}</span></button
+        ><button
+          [class.active]="tab() === 'documents'"
+          (click)="changeTab('documents')"
+        >
+          Documents
+        </button>
+      </div>
+      @if (tab() === "overview") {
+        @if (canReview() && mayDecide(actor, c) && checklist()?.version !== c.version) {
+          <section class="request-card">
+            <p>The claim and document checklist changed while loading. Reload to review the current evidence before approving.</p>
+            <button class="text-button" (click)="refresh()">Reload claim and documents</button>
+          </section>
+        } @else if (checklist()?.approvalBlocked) {
+          <section class="request-card">
+            <h3>Outstanding documents</h3>
+            <p>
+              Approval requires acceptance or a waiver for {{ outstanding() }}.
+            </p>
+            <button class="text-button" (click)="changeTab('documents')">
+              View document checklist
+            </button>
+          </section>
+        }
+        @if (c.openInformationRequest) {
+          <section class="request-card">
+            <span class="eyebrow">INFORMATION REQUESTED</span>
+            <p>{{ c.openInformationRequest.question }}</p>
+            @if (actor.role === "CLAIMANT") {
+              <button class="button primary" (click)="begin('respond')">
+                Respond to request<ui-icon name="arrow" />
+              </button>
+            }
+          </section>
+        }
+        @if (c.approvedAmount) {
+          <div class="amount-card">
+            <span>Approved amount</span
+            ><strong
+              >{{ c.currency }} {{ c.approvedAmount | number: "1.2-2" }}</strong
+            >
+            <p>
+              {{
+                c.status === "SETTLED"
+                  ? "Payment released"
+                  : "Sent to the payment department"
+              }}
+              @if (c.payment?.paymentReference) {
+                · {{ c.payment?.paymentReference }}
+              }
+            </p>
+          </div>
+        }
+        @if (c.decisionReason) {
+          <section class="detail-section">
+            <h3>Decision explanation</h3>
+            <p class="preserve-lines">{{ c.decisionReason }}</p>
+          </section>
+        }
+        @if (canReview() && evidenceOpen()) {
+          <section class="detail-section">
+            <h3>Officer actions</h3>
+            <div class="action-buttons">
+              @if (c.status === "SUBMITTED") {
+                <button class="button primary" (click)="begin('review')">
+                  Start review
+                </button>
+              }
+              @if (mayDecide(actor, c)) {
+                <button
+                  class="button primary"
+                  [disabled]="approvalVersion() === null"
+                  (click)="begin('approve')"
+                >
+                  Approve</button
+                ><button
+                  class="button secondary danger"
+                  (click)="begin('reject')"
+                >
+                  Reject</button
+                ><button class="button secondary" (click)="begin('request')">
+                  Request information
+                </button>
+              }
+              @if (
+                c.status === "UNDER_REVIEW" || c.status === "INFORMATION_NEEDED"
+              ) {
+                <button class="button secondary" (click)="begin('estimate')">
+                  Update estimate
+                </button>
+              }
+            </div>
+            @if (c.estimatedAmount) {
+              <p class="subtle-text">
+                Internal estimate: {{ c.currency }}
+                {{ c.estimatedAmount | number: "1.2-2" }}
+              </p>
+            }
+          </section>
+        }
+        @if (actor.role === "MANAGER" && evidenceOpen()) {
+          <section class="detail-section">
+            <h3>Assignment</h3>
+            <p>
+              {{
+                c.assigneeId
+                  ? "Assigned to a qualified officer"
+                  : "Waiting for an available qualified officer"
+              }}
+            </p>
+            <button class="button secondary" (click)="begin('reassign')">
+              Reassign claim
+            </button>
+          </section>
+        }
+        @if (action) {
+          <form class="action-form" (ngSubmit)="act()">
+            <h3>{{ title(action) }}</h3>
+            @if (action === "approve" || action === "reject") {
+              <p>
+                This decision is final in this prototype. Explain your
+                assessment clearly for the claimant.
+              </p>
+            }
+            @if (action === "approve" || action === "estimate") {
+              <label class="field"
+                >Amount ({{ c.currency }})<input
+                  name="amount"
+                  type="text"
+                  inputmode="decimal"
+                  pattern="[0-9]+([.][0-9]{1,2})?"
+                  [(ngModel)]="amount"
+                  [required]="action === 'approve'"
+              /></label>
+            }
+            @if (action === "reassign") {
+              <label class="field"
+                >Officer<select name="officer" [(ngModel)]="officerId" required>
+                  <option value="" disabled>Select an officer</option>
+                  @for (o of officers(); track o.id) {
+                    <option [value]="o.id">
+                      {{ o.displayName }} · {{ o.activeClaims }} /
+                      {{ o.capacity }} claims
+                    </option>
+                  }
+                </select></label
+              >
+            }
+            @if (action !== "review") {
+              <label class="field"
+                >{{
+                  action === "respond"
+                    ? "Your response"
+                    : action === "request"
+                      ? "What information do you need?"
+                      : "Explanation"
+                }}<textarea
+                  name="explanation"
+                  [(ngModel)]="text"
+                  required
+                  maxlength="5000"
+                  rows="3"
+                ></textarea>
+              </label>
+            } @else {
+              <p>The claimant will see that their claim is being reviewed.</p>
+            }
+            <div class="action-buttons">
+              <button
+                type="button"
+                class="button secondary"
+                (click)="action = ''"
+                [disabled]="busy()"
+              >
+                Cancel</button
+              ><button class="button primary" type="submit" [disabled]="busy() || (action === 'approve' && !approvalFormCurrent())">
+                {{ busy() ? "Saving…" : "Confirm" }}
+              </button>
+            </div>
+          </form>
+        }
+        <section class="detail-section">
+          <h3>What happened</h3>
+          <p class="preserve-lines">{{ c.description }}</p>
+          <dl class="detail-facts">
+            <div>
+              <dt>Incident date</dt>
+              <dd>{{ c.incidentAt | date: "dd MMM yyyy, HH:mm" }}</dd>
+            </div>
+            <div>
+              <dt>Location</dt>
+              <dd>{{ c.location }}</dd>
+            </div>
+            <div>
+              <dt>Policy number</dt>
+              <dd>{{ c.policy.policyNumber }}</dd>
+            </div>
+            <div>
+              <dt>Insured asset</dt>
+              <dd>{{ c.policy.insuredAsset }}</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="detail-section">
+          <h3>Claim activity</h3>
+          <ol class="timeline">
+            @for (t of timeline(); track t.id) {
+              <li>
+                <span class="timeline-dot"></span
+                ><strong>{{ humanize(t.action) }}</strong>
+                <p>{{ t.detail }}</p>
+                <time>{{ t.createdAt | date: "dd MMM yyyy, HH:mm" }}</time>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+      @if (tab() === "messages") {
+        <div class="conversation-intro">
+          <ui-icon name="message" />
+          <p>
+            Ask a question or add context. Messages are shared with the claimant
+            and claims team.
+          </p>
+        </div>
+        @if (actor.role !== "CLAIMANT") {
+          <label class="checkbox-label"
+            ><input type="checkbox" [(ngModel)]="internal" />Internal notes only
+            (hidden from claimant)</label
+          >
+        }
+        <div class="messages">
+          @for (m of internal ? notes() : messages(); track m.id) {
+            <article
+              class="message-bubble"
+              [class.own]="m.authorId === actor.id"
+            >
+              <div>
+                <strong>{{
+                  m.authorId === actor.id
+                    ? "You"
+                    : internal
+                      ? "Team member"
+                      : actor.role === "CLAIMANT"
+                        ? "Claims team"
+                        : "Participant"
+                }}</strong
+                ><time>{{ m.createdAt | date: "dd MMM, HH:mm" }}</time>
+              </div>
+              <p>{{ m.body }}</p>
+            </article>
+          } @empty {
+            <div class="empty-state compact">
+              <ui-icon name="message" />
+              <h3>
+                {{
+                  internal ? "No internal notes yet" : "Start a conversation"
+                }}
+              </h3>
+              <p>
+                {{
+                  internal
+                    ? "Add assessment notes for your team."
+                    : "Your questions and updates belong here."
+                }}
+              </p>
+            </div>
+          }
+        </div>
+        <form class="message-composer" (ngSubmit)="sendMessage()">
+          <label class="field"
+            >{{ internal ? "Internal note" : "Your message"
+            }}<textarea
+              name="message"
+              [(ngModel)]="message"
+              maxlength="5000"
+              rows="3"
+              required
+              placeholder="Write your message…"
+            ></textarea></label
+          ><button
+            class="button primary"
+            [disabled]="busy() || !message.trim()"
+          >
+            {{ busy() ? "Sending…" : internal ? "Save note" : "Send message"
+            }}<ui-icon name="arrow" />
+          </button>
+        </form>
+      }
+      @if (tab() === "documents") {
+        @if (checklist(); as list) {
+          <claim-checklist
+            [list]="list"
+            [active]="evidenceOpen()"
+            [claimant]="actor.role === 'CLAIMANT'"
+            [focusId]="requirementId"
+            (editing)="documentEditing = $event"
+            (saving)="busy.set($event)"
+            (changed)="load(); changed.emit()"
+            (ask)="askQuestion($event)"
+          />
+        }
+      }
+    } @else if (loading()) {
+      <div class="empty-state"><p>Loading claim details…</p></div>
+    }
+  </div>
+  <div class="detail-bottom">
+    <ui-icon name="lock" /><span
+      >Private to this claim · Checks for updates every 15 seconds</span
+    >
+  </div>
+</dialog>

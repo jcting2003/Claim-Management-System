@@ -1,0 +1,12 @@
+target/
+.idea/
+*.iml
+.env
+.superpowers/
+.worktrees/
+test-output/
+uploads/
+__pycache__/
+node_modules/
+.angular/
+frontend/dist/

@@ -1,0 +1,241 @@
+<dialog
+  #dialog
+  aria-labelledby="new-claim-title"
+  class="claim-dialog"
+  (cancel)="dismiss($event)"
+>
+  <div class="dialog-heading">
+    <div>
+      <span class="eyebrow">LET’S GET YOU STARTED</span>
+      <h2 id="new-claim-title">
+        {{ submittedClaim() ? "Claim submitted" : "Make a claim" }}
+      </h2>
+    </div>
+    <button
+      class="icon-button"
+      aria-label="Close new claim"
+      (click)="dismiss()"
+      [disabled]="busy()"
+    >
+      <ui-icon name="close" />
+    </button>
+  </div>
+  <form (ngSubmit)="submit()">
+    <div class="dialog-body">
+      @if (submittedClaim(); as claim) {
+        <div class="success-banner" role="status">
+          Your claim {{ claim.reference }} has been submitted.
+          {{
+            busy()
+              ? "Adding your documents…"
+              : "Some documents need your attention below. You do not need to submit the claim again."
+          }}
+        </div>
+      } @else {
+        <p class="form-intro">
+          Tell us what happened. Your claims team will assess your cover and
+          guide you through the next steps.
+        </p>
+      }
+      @if (error()) {
+        <div class="error-banner" role="alert">{{ error() }}</div>
+      }
+      <fieldset
+        class="incident-fields"
+        [disabled]="busy() || !!submittedClaim()"
+      >
+        <label class="field"
+          >Which policy is this for?<select
+            name="policy"
+            [value]="policyId"
+            (change)="selection($event, true)"
+            required
+          >
+            <option value="" disabled>Select a linked policy</option>
+            @for (p of policies; track p.id) {
+              <option [value]="p.id">
+                {{ p.claimType === "MOTOR" ? "Motor" : "Property" }} ·
+                {{ p.policyNumber }}
+              </option>
+            }
+          </select></label
+        >
+        <label class="field"
+          >Incident category<select
+            [value]="category"
+            (change)="selection($event, false)"
+            [disabled]="!policyId"
+            required
+          >
+            <option value="" disabled>Select incident category</option>
+            @for (option of categories(); track option) {
+              <option [value]="option">{{ option | titlecase }}</option>
+            }
+          </select></label
+        >
+        <label class="field"
+          >When did it happen?<input
+            name="incident"
+            type="datetime-local"
+            [(ngModel)]="incident"
+            required
+          /><small>Use your local date and time.</small></label
+        >
+        <label class="field"
+          >Where did it happen?<input
+            name="location"
+            [(ngModel)]="location"
+            required
+            maxlength="300"
+            placeholder="For example, Sukhumvit Road, Bangkok"
+        /></label>
+        <label class="field"
+          >Tell us what happened<textarea
+            name="description"
+            [(ngModel)]="description"
+            required
+            maxlength="5000"
+            rows="4"
+            placeholder="Describe the incident and anything you would like us to know."
+          ></textarea>
+        </label>
+      </fieldset>
+      <section class="submission-documents" aria-labelledby="documents-title">
+        <h3 id="documents-title">Document checklist</h3>
+        @if (preview(); as template) {
+          <p class="documents-hint">
+            Demo guidance. PDF, JPG or PNG, up to 10 MiB each. Up to 10 files
+            per requirement and 100 files per claim including replacements.
+          </p>
+          @for (row of template.items; track row.code) {
+            <div class="checklist-row">
+              <h4>
+                {{ row.title }}
+                <small>{{ row.required ? "Required" : "Optional" }}</small>
+              </h4>
+              <p>{{ row.guidance }}</p>
+              @if (!submittedClaim()) {
+                <label class="field"
+                  >Choose files for {{ row.title
+                  }}<input
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    [disabled]="busy()"
+                    (change)="selectFiles($event, row.code)"
+                /></label>
+                @if (row.required) {
+                  <label
+                    ><input
+                      type="checkbox"
+                      [name]="'later-' + row.code"
+                      [(ngModel)]="deferred[row.code]"
+                      [disabled]="busy() || hasFiles(row.code)"
+                    />
+                    Document not ready — I’ll upload it later</label
+                  >
+                  @if (deferred[row.code]) {
+                    <label class="field"
+                      >Explanation (optional)<input
+                        [name]="'explain-' + row.code"
+                        [(ngModel)]="explanations[row.code]"
+                        maxlength="2000"
+                        [disabled]="busy()"
+                    /></label>
+                  }
+                }
+              }
+            </div>
+          }
+        } @else if (category) {
+          <button type="button" class="text-button" (click)="loadPreview()">
+            Reload document checklist
+          </button>
+        }
+        @if (fileError()) {
+          <p class="file-error" role="alert">{{ fileError() }}</p>
+        }
+        <ul class="selected-documents" aria-live="polite">
+          @for (doc of documents(); track doc; let i = $index) {
+            <li>
+              <span class="type-icon"
+                ><ui-icon [name]="doc.status === 'uploaded' ? 'check' : 'file'"
+              /></span>
+              <div class="selected-document-info">
+                <strong>{{ doc.file.name }}</strong
+                ><span
+                  >{{ requirementTitle(doc.code) }} ·
+                  {{ doc.file.size / 1024 | number: "1.0-1" }} KB ·
+                  {{
+                    doc.status === "queued"
+                      ? "Ready to upload"
+                      : doc.status === "uploading"
+                        ? "Uploading…"
+                        : doc.status === "uploaded"
+                          ? "Uploaded"
+                          : doc.status === "failed"
+                            ? "Upload failed"
+                            : "Check upload"
+                  }}</span
+                >
+                @if (doc.error) {
+                  <p class="file-error">{{ doc.error }}</p>
+                }
+              </div>
+              @if (!submittedClaim()) {
+                <button
+                  class="icon-button"
+                  type="button"
+                  [attr.aria-label]="'Remove ' + doc.file.name"
+                  [disabled]="busy()"
+                  (click)="removeFile(i)"
+                >
+                  <ui-icon name="close" />
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+      <div class="info-banner quiet">
+        <ui-icon name="policy" />
+        <p>
+          Your policy determines the cover; you do not need to request an
+          amount.
+        </p>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      @if (submittedClaim()) {
+        <button
+          type="button"
+          class="button secondary"
+          (click)="dismiss()"
+          [disabled]="busy()"
+        >
+          Open claim documents
+        </button>
+        @if (hasFailedFiles()) {
+          <button type="submit" class="button primary" [disabled]="busy()">
+            {{ busy() ? "Uploading…" : "Retry unfinished updates" }}
+          </button>
+        }
+      } @else {
+        <button
+          type="button"
+          class="button secondary"
+          (click)="dismiss()"
+          [disabled]="busy()"
+        >
+          Cancel</button
+        ><button
+          class="button primary"
+          type="submit"
+          [disabled]="busy() || !preview()"
+        >
+          {{ busy() ? "Submitting…" : "Submit claim" }}<ui-icon name="arrow" />
+        </button>
+      }
+    </div>
+  </form>
+</dialog>
