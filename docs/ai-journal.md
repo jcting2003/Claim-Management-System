@@ -147,3 +147,9 @@ The clean install reported development dependency advisories. Updated Angular CL
 Added a reviewer guide with branch-specific clone instructions, a short walkthrough, requirement mapping and scope limits. Publishing is limited to the user's existing Git repository; no public application hosting is configured.
 
 After the compatible tooling patch, all 28 frontend tests and the production build passed again. The user explicitly approved publishing the complete source and Git history to the existing public GitHub repository on codex/claims-backend.
+
+## Journal clarification and attribution correction on 2 December 2026
+
+The user supplied the shared design conversation and requested the explicit AI working journal required by the brief. The prompt/decision section above was added retrospectively from that reference and the later submission chat, with original running entries retained. It distinguishes user decisions from AI implementation work and marks proposed payout calculation as unimplemented.
+
+The user also identified the incorrect commit account and explicitly approved correcting earlier commits on both main and codex/claims-backend. The repository now uses jcting with the jcting2003 GitHub no-reply address. A local backup was saved before the change. All 21 existing commit trees, messages, timestamps and parent ordering were verified unchanged apart from author/committer identity and necessarily recalculated commit IDs. Both remote branches were updated atomically with exact force-with-lease guards. GitHub confirmed that the initial and latest rewritten commits map to jcting2003. This was an attribution correction, not a new implementation history.
