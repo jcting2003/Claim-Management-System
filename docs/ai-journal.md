@@ -28,14 +28,6 @@ Date: 2 December 2026. This section makes my requests, acceptances, challenges a
 | “yes i approve, and yes block claim approval until documents are accepted”. | Accepted the reviewed checklist design, including the AI's proposed approval gate and reasoned officer waiver. | Required evidence must be accepted or explicitly waived before approval. Document acceptance alone does not approve the claim. |
 | Ask whether allocation balances staff simultaneously or fills one officer before moving to another; then “okay great.” | Confirmed the implemented least-active-claims approach among eligible specialists, followed by qualified overflow. | I checked how the rule behaves in practice. Capacity excludes approved/rejected/settled claims; queued work is reconsidered when capacity becomes available. |
 
-## Later submission decisions
-
-These came from the submission-preparation chat after the shared reference:
-
-- **Asked:** Check whether the project met the brief and complete what was needed to submit. **Accepted:** verification of the existing implementation, a clean-checkout walkthrough, a reviewer guide, and publication of the submission branch. The AI initially inspected the wrong workspace and incorrectly concluded that only a design existed; it corrected that after locating the actual worktree. This was an AI correction, not a missing application that I had to rebuild.
-- **Asked:** “remove the parts about log in, and in code too.” **Overrode:** the password-based demo flow. I confirmed the offered password-free demo selector while retaining claimant/officer/manager permissions. The implementation removed password handling and stored user hashes, but kept sessions, CSRF and server-side access checks. The selector exists only in local mode.
-- **Asked:** Prepare the Git repository link required by the recruiter. **Accepted explicitly:** publishing the source and Git history to the existing public repository. This publishes source code; it does not publicly host the application.
-- **Asked:** Make the commit identity “jcting”. The AI found that commits had inherited another identity from the machine's global Git configuration. The repository-specific identity is corrected for new commits; any historical metadata rewrite must preserve the actual file trees, commit messages, development sequence and dates rather than fabricate a development record.
 
 ## Distinguishing my decisions from AI implementation work
 
