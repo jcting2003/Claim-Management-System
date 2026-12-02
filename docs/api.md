@@ -12,13 +12,13 @@ Local-only demo password is `DemoPass123!`. Logins use market prefixes `hk`, `id
 
 Dates are ISO 8601 UTC instants; IDs are UUIDs. Money is a decimal string, never a floating-point number. Currency is inherited from the policy. Claimants cannot submit a payout amount. List parameters are `page` (zero based) and `size` (1–100, default 20). Sort order is deterministic per endpoint.
 
-Claim changes require `If-Match: "<version>"`, using the latest version returned by claim detail. Creation, approval, rejection and information responses require an `Idempotency-Key` of at most 128 characters. Retry the same request with the same key after a network failure. A new action uses a new key. Different input with a previously used key returns 409. Append-only comments and uploads do not require If-Match.
+Claim changes require `If-Match: "<version>"`, using the latest version returned by claim detail. Creation, approval, rejection and information responses require an `Idempotency-Key` of at most 128 characters. Retry the same request with the same key after a network failure. A new action uses a new key. Different input with a previously used key returns 409. Uploads, document reviews and waivers also require an idempotency key. All evidence writes require If-Match. Append-only comments use no version header.
 
 ## Claimant journey
 
 1. `GET /policies` lists only the authenticated claimant's linked policies.
-2. `POST /claims` creates a claim with `policyId`, `incidentAt`, `location`, and `description`. Location is at most 300 characters, description at most 5,000. Incident must be in the policy period and not in the future. A 201 response includes Location and the claim reference.
-3. `POST /claims/{id}/attachments` optionally uploads one multipart `file`. File failure does not undo submission. JPEG, PNG and PDF only; at most 10 MiB and 10 files per claim.
+2. `POST /claims` creates a claim with `policyId`, `incidentAt`, `location`, `description`, `incidentType`, `checklistVersion` and `documentDeclarations`. Location is at most 300 characters, description at most 5,000. Incident must be in the policy period and not in the future. A 201 response includes Location and the claim reference.
+3. `POST /claims/{id}/attachments` optionally uploads one multipart `file`. File failure does not undo submission. JPEG, PNG and PDF only; at most 10 MiB per file, 10 current files per item, and 100 stored files per claim including replacement history.
 4. `GET /claims/{id}` returns current status, version, allowed actions, policy snapshot, open request and public payment summary. Internal estimates, staffing and notes are excluded.
 5. `GET` or `POST /claims/{id}/messages` reads or adds a shared message. POST body: `{"body":"When will the review start?"}`. Text is at most 5,000 characters.
 6. `POST /claims/{id}/information-requests/{requestId}/response` submits `response` and `attachmentIds`. At least one text response or attachment is required. Attachments must already belong to this claim. This explicit action returns the claim to review; an ordinary comment does not.
@@ -29,11 +29,34 @@ Example submission:
 ```json
 {
   "policyId": "<ID returned by GET /policies>",
+  "incidentType": "COLLISION",
+  "checklistVersion": "demo-1",
+  "documentDeclarations": [
+    {"code":"DAMAGE_PHOTOS","intent":"UPLOAD_LATER"},
+    {"code":"REPAIR_QUOTATION","intent":"UPLOAD_NOW"}
+  ],
   "incidentAt": "2026-11-30T08:30:00Z",
   "location": "Bangkok",
   "description": "My parked vehicle was damaged. Photos will follow."
 }
 ```
+
+## Document checklist
+
+Fetch `GET /policies/{id}/document-checklist?incidentType=COLLISION` for the linked policy. The response includes the template version, market, claim type, incident category and ordered items with code, title, guidance and required flag. Motor supports COLLISION, GLASS, THEFT and OTHER. Property supports FIRE, FLOOD, THEFT and OTHER. These fictional templates can vary by market. Declare exactly one UPLOAD_NOW or UPLOAD_LATER for each required code when creating the claim. An outdated template returns 409. The claim stores a snapshot of the selected rows.
+
+`GET /claims/{id}/document-checklist` returns claim id/version, legacy, canReview, canDefer, approvalBlocked, requiredCount, acceptedCount (required items accepted or waived), pic (displayName or null), items and events. Each item includes its deferral, waiver, current and superseded files and review history. The status is WAIVED, REJECTED, PENDING, ACCEPTED, DEFERRED or NEEDED in order of precedence. All mutations below require a quoted claim version and CSRF.
+
+| Method and route | Input and result |
+| --- | --- |
+| PUT /claims/{id}/document-checklist/{item}/deferral | Claimant sends `{"deferred":true,"reason":"Waiting for the garage"}` for a missing required item. Reason optional. Returns checklist. |
+| POST /claims/{id}/attachments | Multipart file, requirementId, optional replacesAttachmentId. Returns created file with claimVersion. Pre-migration legacy claims can omit requirementId to use Other. |
+| POST /claims/{id}/attachments/{file}/review | Assigned qualified officer sends `{"decision":"REJECT","reason":"Quotation missing the total"}` or ACCEPT. Rejection and corrections require reasons. Returns checklist. |
+| POST /claims/{id}/document-checklist/{item}/waiver | Assigned qualified officer sends `{"waived":true,"reason":"Equivalent evidence reviewed"}`. Clearing also requires a reason. Returns checklist. |
+
+Each POST above requires an Idempotency-Key. Use the same key and input to retry a lost response, then reload the checklist. Only a current rejected file from the same item can be replaced. Approval returns 409 DOCUMENTS_OUTSTANDING until every required item is accepted or waived. Terminal claims preserve read-only evidence history. Errors include 412 for stale versions, 428 for missing versions, 413 for invalid file size, 415 for unsupported signatures, 422 for invalid declarations or missing reasons, 409 for storage limits and 404 for inaccessible resources.
+
+Document notification kinds are DOCUMENT_UPLOADED, DOCUMENT_REJECTED, DOCUMENT_ACCEPTED, DOCUMENT_WAIVED and DOCUMENT_WAIVER_CLEARED. These use source ACTIVITY, requirementId and attachmentId when applicable. Mark only displayed document event IDs as seen when opening Documents.
 
 ## Officer journey
 

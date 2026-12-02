@@ -19,7 +19,21 @@ final class ResponseSchemas {
                 "source",
                 new StringSchema()._enum(List.of("MESSAGE", "ACTIVITY")),
                 "kind",
-                new StringSchema()._enum(List.of("MESSAGE", "REQUEST_INFORMATION", "RESPOND")),
+                new StringSchema()
+                    ._enum(
+                        List.of(
+                            "MESSAGE",
+                            "REQUEST_INFORMATION",
+                            "RESPOND",
+                            "DOCUMENT_UPLOADED",
+                            "DOCUMENT_ACCEPTED",
+                            "DOCUMENT_REJECTED",
+                            "DOCUMENT_WAIVED",
+                            "DOCUMENT_WAIVER_CLEARED")),
+                "requirementId",
+                uuid().nullable(true),
+                "attachmentId",
+                uuid().nullable(true),
                 "claimId",
                 uuid(),
                 "reference",
@@ -164,6 +178,16 @@ final class ResponseSchemas {
             fields(
                 "id",
                 uuid(),
+                "requirementId",
+                uuid(),
+                "reviewStatus",
+                str(),
+                "reviewReason",
+                str().nullable(true),
+                "current",
+                new BooleanSchema(),
+                "replacesAttachmentId",
+                uuid().nullable(true),
                 "originalName",
                 str(),
                 "mediaType",
@@ -172,6 +196,99 @@ final class ResponseSchemas {
                 new IntegerSchema().format("int64"),
                 "createdAt",
                 date())));
+    c.addSchemas(
+        "UploadResult",
+        new ComposedSchema()
+            .allOf(
+                List.of(
+                    ref("Attachment"),
+                    object(fields("claimVersion", new IntegerSchema().format("int64"))))));
+    c.addSchemas(
+        "DocumentReview",
+        object(
+            fields(
+                "id",
+                uuid(),
+                "attachmentId",
+                uuid(),
+                "decision",
+                str(),
+                "reason",
+                str().nullable(true),
+                "reviewerName",
+                str(),
+                "createdAt",
+                date())));
+    c.addSchemas(
+        "DocumentEvent",
+        object(
+            fields(
+                "id",
+                uuid(),
+                "action",
+                str(),
+                "detail",
+                str(),
+                "createdAt",
+                date(),
+                "requirementId",
+                uuid(),
+                "attachmentId",
+                uuid().nullable(true))));
+    c.addSchemas(
+        "ChecklistItem",
+        object(
+            fields(
+                "id",
+                uuid(),
+                "code",
+                str(),
+                "title",
+                str(),
+                "guidance",
+                str(),
+                "required",
+                new BooleanSchema(),
+                "status",
+                str(),
+                "deferred",
+                new BooleanSchema(),
+                "deferReason",
+                str().nullable(true),
+                "waived",
+                new BooleanSchema(),
+                "waiverReason",
+                str().nullable(true),
+                "files",
+                new ArraySchema().items(ref("Attachment")),
+                "reviews",
+                new ArraySchema().items(ref("DocumentReview")))));
+    c.addSchemas(
+        "DocumentChecklist",
+        object(
+            fields(
+                "id",
+                uuid(),
+                "version",
+                new IntegerSchema(),
+                "legacy",
+                new BooleanSchema(),
+                "canReview",
+                new BooleanSchema(),
+                "canDefer",
+                new BooleanSchema(),
+                "approvalBlocked",
+                new BooleanSchema(),
+                "requiredCount",
+                new IntegerSchema(),
+                "acceptedCount",
+                new IntegerSchema(),
+                "pic",
+                object(fields("displayName", str())).nullable(true),
+                "items",
+                new ArraySchema().items(ref("ChecklistItem")),
+                "events",
+                new ArraySchema().items(ref("DocumentEvent")))));
     c.addSchemas("AttachmentPage", page(ref("Attachment")));
     c.addSchemas(
         "Performance",
@@ -211,9 +328,12 @@ final class ResponseSchemas {
       schema = ref(method == PathItem.HttpMethod.GET ? "MessagePage" : "MessageRecord");
       if (method == PathItem.HttpMethod.POST) code = "201";
     } else if (path.endsWith("/attachments")) {
-      schema = ref(method == PathItem.HttpMethod.GET ? "AttachmentPage" : "Attachment");
+      schema = ref(method == PathItem.HttpMethod.GET ? "AttachmentPage" : "UploadResult");
       if (method == PathItem.HttpMethod.POST) code = "201";
     } else if (path.endsWith("/timeline")) schema = ref("TimelinePage");
+    else if (path.startsWith("/api/v1/policies/") && path.endsWith("/document-checklist")) return;
+    else if (path.contains("/document-checklist") || path.endsWith("/review"))
+      schema = ref("DocumentChecklist");
     else if (path.startsWith("/api/v1/claims/")
         && Set.of(PathItem.HttpMethod.POST, PathItem.HttpMethod.PUT).contains(method))
       schema = ref(path.endsWith("/response") ? "ClaimantClaim" : "StaffClaim");

@@ -316,6 +316,22 @@ class BackendIntegrationTest {
             mvc.perform(
                     multipart("/api/v1/claims/" + id + "/attachments")
                         .file(file)
+                        .param(
+                            "requirementId",
+                            db.queryForObject(
+                                    "select id from document_requirement where claim_id=? and code='OTHER'",
+                                    UUID.class,
+                                    UUID.fromString(id))
+                                .toString())
+                        .header(
+                            "If-Match",
+                            "\""
+                                + db.queryForObject(
+                                    "select version from claim where id=?",
+                                    Long.class,
+                                    UUID.fromString(id))
+                                + "\"")
+                        .header("Idempotency-Key", UUID.randomUUID())
                         .with(user("th.claimant"))
                         .with(csrf()))
                 .andExpect(status().isCreated())
@@ -533,6 +549,22 @@ class BackendIntegrationTest {
                 mvc.perform(
                         multipart("/api/v1/claims/" + id + "/attachments")
                             .file(file)
+                            .param(
+                                "requirementId",
+                                db.queryForObject(
+                                        "select id from document_requirement where claim_id=? and code='OTHER'",
+                                        UUID.class,
+                                        UUID.fromString(id))
+                                    .toString())
+                            .header(
+                                "If-Match",
+                                "\""
+                                    + db.queryForObject(
+                                        "select version from claim where id=?",
+                                        Long.class,
+                                        UUID.fromString(id))
+                                    + "\"")
+                            .header("Idempotency-Key", UUID.randomUUID())
                             .with(user("th.claimant"))
                             .with(csrf()))
                     .andExpect(status().isCreated())
@@ -544,16 +576,16 @@ class BackendIntegrationTest {
     String response =
         json.writeValueAsString(
             Map.of("response", "See report", "attachmentIds", List.of(attachment)));
-    command(id, "information-requests/" + first + "/response", "th.claimant", 2, response);
+    command(id, "information-requests/" + first + "/response", "th.claimant", 3, response);
     var again =
         command(
             id,
             "information-requests",
             "th.motor",
-            3,
+            4,
             "{\"question\":\"Confirm the same report?\"}");
     String second = again.get("openInformationRequest").get("id").asText();
-    command(id, "information-requests/" + second + "/response", "th.claimant", 4, response);
+    command(id, "information-requests/" + second + "/response", "th.claimant", 5, response);
     assertThat(
             db.queryForObject(
                 "select request_id from attachment where id=?",
@@ -594,6 +626,12 @@ class BackendIntegrationTest {
         Map.of(
             "policyId",
             DemoData.id(policy),
+            "incidentType",
+            "OTHER",
+            "checklistVersion",
+            "demo-1",
+            "documentDeclarations",
+            List.of(Map.of("code", "INCIDENT_EVIDENCE", "intent", "UPLOAD_LATER")),
             "incidentAt",
             "2026-11-30T08:30:00Z",
             "location",
@@ -619,6 +657,23 @@ class BackendIntegrationTest {
 
   private JsonNode command(String id, String action, String login, long version, String body)
       throws Exception {
+    if (action.equals("approve")) {
+      var item =
+          db.queryForObject(
+              "select id from document_requirement where claim_id=? and required",
+              UUID.class,
+              UUID.fromString(id));
+      mvc.perform(
+              post("/api/v1/claims/" + id + "/document-checklist/" + item + "/waiver")
+                  .with(user(login))
+                  .with(csrf())
+                  .header("If-Match", "\"" + version + "\"")
+                  .header("Idempotency-Key", UUID.randomUUID())
+                  .contentType("application/json")
+                  .content("{\"waived\":true,\"reason\":\"Fixture evidence already assessed.\"}"))
+          .andExpect(status().isOk());
+      version++;
+    }
     return json.readTree(
         mvc.perform(
                 post("/api/v1/claims/" + id + "/" + action)

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ClaimService {
+  private final com.example.claims.attachments.DocumentTemplates templates;
   private final Data d;
   private final ClaimAccess access;
   private final AssignmentService assignment;
@@ -23,7 +24,9 @@ public class ClaimService {
       ClaimAccess access,
       AssignmentService assignment,
       Idempotency idem,
-      PaymentService payments) {
+      PaymentService payments,
+      com.example.claims.attachments.DocumentTemplates templates) {
+    this.templates = templates;
     this.d = d;
     this.access = access;
     this.assignment = assignment;
@@ -40,10 +43,16 @@ public class ClaimService {
         key,
         new TreeMap<>(body),
         () -> {
-          if (!Set.of("policyId", "incidentAt", "location", "description")
+          if (!Set.of(
+                  "policyId",
+                  "incidentAt",
+                  "location",
+                  "description",
+                  "incidentType",
+                  "checklistVersion",
+                  "documentDeclarations")
               .containsAll(body.keySet()))
-            throw ApiException.invalid(
-                "Only policyId, incidentAt, location and description are accepted.");
+            throw ApiException.invalid("Unknown claim submission field.");
           UUID policy;
           Instant incident;
           try {
@@ -83,6 +92,7 @@ public class ClaimService {
               Data.text(body, "location", 300),
               Data.text(body, "description", 5000),
               d.json(Data.camel(p)));
+          templates.snapshot(id, p, body);
           d.audit(id, team, a.id(), "SUBMITTED", "Claim received.", "SHARED");
           assignment.assign(team, id);
           return detail(a, id);
@@ -261,6 +271,15 @@ public class ClaimService {
         explanation = response;
       }
       case "approve" -> {
+        if (Boolean.TRUE.equals(
+            d.db.queryForObject(
+                "select exists(select 1 from document_requirement_state where claim_id=? and required and status not in ('ACCEPTED','WAIVED'))",
+                Boolean.class,
+                id)))
+          throw new ApiException(
+              409,
+              "DOCUMENTS_OUTSTANDING",
+              "Accept or waive all required documents before approving.");
         explanation = Data.text(body, "explanation", 5000);
         var amount =
             Money.positive(Data.text(body, "approvedAmount", 30), (String) c.get("currency"));

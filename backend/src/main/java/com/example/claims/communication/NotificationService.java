@@ -18,18 +18,18 @@ public class NotificationService {
 
   private static final String EVENTS =
       """
-   (select id,claim_id,author_id as actor_id,'MESSAGE' as source,'MESSAGE' as kind,created_at
+   (select id,claim_id,author_id as actor_id,'MESSAGE' as source,'MESSAGE' as kind,created_at,null::uuid as requirement_id,null::uuid as attachment_id
       from message where visibility='SHARED'
     union all
-    select id,claim_id,actor_id,'ACTIVITY' as source,action as kind,created_at
-      from audit_event where visibility='SHARED' and action in ('REQUEST_INFORMATION','RESPOND')) e
+    select id,claim_id,actor_id,'ACTIVITY' as source,action as kind,created_at,requirement_id,attachment_id
+      from audit_event where visibility='SHARED' and action in ('REQUEST_INFORMATION','RESPOND','DOCUMENT_UPLOADED','DOCUMENT_REJECTED','DOCUMENT_ACCEPTED','DOCUMENT_WAIVED','DOCUMENT_WAIVER_CLEARED')) e
    """;
 
   private String scope(Actor a, List<Object> args) {
     args.add(a.id());
     if (a.claimant()) {
       args.add(a.id());
-      return "e.actor_id<>? and c.claimant_id=?";
+      return "e.actor_id<>? and c.claimant_id=? and e.kind<>'DOCUMENT_UPLOADED'";
     }
     args.add(a.teamId());
     if (a.manager()) return "e.actor_id<>? and c.team_id=?";
@@ -42,7 +42,7 @@ public class NotificationService {
     String scope = scope(a, args);
     args.add(a.id());
     return d.page(
-        "select e.id,e.source,e.kind,e.claim_id,c.reference,e.created_at from "
+        "select e.id,e.source,e.kind,e.claim_id,c.reference,e.created_at,e.requirement_id,e.attachment_id from "
             + EVENTS
             + " join claim c on c.id=e.claim_id where "
             + scope

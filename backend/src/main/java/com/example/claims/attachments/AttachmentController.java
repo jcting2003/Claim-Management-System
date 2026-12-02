@@ -20,9 +20,16 @@ public class AttachmentController {
 
   @PostMapping(consumes = "multipart/form-data")
   @ResponseStatus(HttpStatus.CREATED)
-  public Map<String, Object> upload(@PathVariable UUID claim, @RequestPart MultipartFile file)
+  public Map<String, Object> upload(
+      @PathVariable UUID claim,
+      @RequestPart MultipartFile file,
+      @RequestParam(required = false) UUID requirementId,
+      @RequestParam(required = false) UUID replacesAttachmentId,
+      @RequestHeader(value = "If-Match", required = false) String version,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key)
       throws java.io.IOException {
-    return service.upload(current.get(), claim, file);
+    return service.upload(
+        current.get(), claim, file, requirementId, replacesAttachmentId, version, key);
   }
 
   @GetMapping

@@ -43,8 +43,29 @@ public class ApiDocumentation {
                   "location",
                   text(300),
                   "description",
-                  text(5000)),
-              List.of("policyId", "incidentAt", "location", "description")));
+                  text(5000),
+                  "incidentType",
+                  text(32),
+                  "checklistVersion",
+                  text(80),
+                  "documentDeclarations",
+                  new ArraySchema()
+                      .items(
+                          object(
+                              Map.of(
+                                  "code",
+                                  text(80),
+                                  "intent",
+                                  new StringSchema()._enum(List.of("UPLOAD_NOW", "UPLOAD_LATER"))),
+                              List.of("code", "intent")))),
+              List.of(
+                  "policyId",
+                  "incidentAt",
+                  "location",
+                  "description",
+                  "incidentType",
+                  "checklistVersion",
+                  "documentDeclarations")));
       components.addSchemas(
           "ApproveClaim",
           object(
