@@ -1,6 +1,10 @@
 spring:
   application:
     name: claims-management
+  task:
+    scheduling:
+      pool:
+        size: 4
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:15432/claims}
     username: ${DB_USER:claims}
