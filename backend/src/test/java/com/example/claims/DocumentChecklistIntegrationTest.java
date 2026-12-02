@@ -456,4 +456,92 @@ class DocumentChecklistIntegrationTest {
         422);
     assertThat(checklist(path).at("/items/0/deferred").asBoolean()).isFalse();
   }
+
+  @Test
+  void uploadStreamsContentAndReplaysWithoutWritingAnotherFile() throws Exception {
+    var path = base(create());
+    var item = checklist(path).at("/items/0/id").asText();
+    byte[] content =
+        "%PDF-demo streaming evidence".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    var file =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "stream.pdf", "application/pdf", content) {
+          @Override
+          public byte[] getBytes() {
+            throw new AssertionError("Multipart content must be streamed.");
+          }
+        };
+    var key = UUID.randomUUID().toString();
+    String id = null;
+    for (int i = 0; i < 2; i++) {
+      var response =
+          result(
+              mvc.perform(
+                  multipart(path + "/attachments")
+                      .file(file)
+                      .param("requirementId", item)
+                      .with(user("th.claimant"))
+                      .with(csrf())
+                      .header("If-Match", "\"0\"")
+                      .header("Idempotency-Key", key)),
+              201);
+      if (i == 0) id = response.get("id").asText();
+      else assertThat(response.get("id").asText()).isEqualTo(id);
+    }
+    var stored =
+        mvc.perform(get(path + "/attachments/" + id + "/content").with(user("th.claimant")))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    assertThat(stored).containsExactly(content);
+    assertThat(checklist(path).at("/items/0/files").size()).isOne();
+    assertThat(checklist(path).get("events").size()).isOne();
+  }
+
+  @Autowired com.example.claims.attachments.DocumentTemplates templates;
+
+  @Test
+  void catalogUpgradePreservesSubmittedClaimSnapshot() throws Exception {
+    String path = base(create());
+    String previewUrl = "/api/v1/policies/" + DemoData.id("th-MOTOR") + "/document-checklist";
+    var originalPreview =
+        result(
+            mvc.perform(get(previewUrl).param("incidentType", "OTHER").with(user("th.claimant"))),
+            200);
+    var saved = checklist(path).get("items");
+    assertThat(saved.size()).isEqualTo(originalPreview.get("items").size());
+    for (int i = 0; i < saved.size(); i++) {
+      for (String field : List.of("code", "title", "guidance", "required"))
+        assertThat(saved.get(i).get(field))
+            .isEqualTo(originalPreview.at("/items/" + i + "/" + field));
+    }
+    var field = com.example.claims.attachments.DocumentTemplates.class.getDeclaredField("catalog");
+    field.setAccessible(true);
+    var originalCatalog = field.get(templates);
+    var next = json.valueToTree(originalCatalog);
+    ((com.fasterxml.jackson.databind.node.ObjectNode) next).put("version", "demo-2");
+    var updated =
+        (com.fasterxml.jackson.databind.node.ObjectNode) next.at("/items/INCIDENT_EVIDENCE");
+    updated.put("title", "Revised incident details");
+    updated.put("guidance", "Include a witness account.");
+    var templatesByCategory =
+        (com.fasterxml.jackson.databind.node.ObjectNode) next.get("templates");
+    templatesByCategory.putArray("*/MOTOR/OTHER").add("DAMAGE_PHOTOS").add("INCIDENT_EVIDENCE");
+    try {
+      field.set(templates, json.treeToValue(next, originalCatalog.getClass()));
+      var preview =
+          result(
+              mvc.perform(get(previewUrl).param("incidentType", "OTHER").with(user("th.claimant"))),
+              200);
+      assertThat(preview.get("version").asText()).isEqualTo("demo-2");
+      assertThat(preview.at("/items/0/code").asText()).isEqualTo("DAMAGE_PHOTOS");
+      assertThat(preview.at("/items/1/title").asText()).isEqualTo("Revised incident details");
+      assertThat(preview.at("/items/1/guidance").asText()).isEqualTo("Include a witness account.");
+      assertThat(preview.at("/items/0/required").asBoolean()).isTrue();
+      assertThat(checklist(path).get("items")).isEqualTo(saved);
+    } finally {
+      field.set(templates, originalCatalog);
+    }
+  }
 }

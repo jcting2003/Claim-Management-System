@@ -65,12 +65,13 @@ public class AttachmentService {
     else
       throw new ApiException(
           415, "UNSUPPORTED_FILE", "Only JPEG, PNG and PDF evidence is accepted.");
-    byte[] bytes = file.getBytes();
     String digest;
-    try {
-      digest =
-          HexFormat.of()
-              .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+    try (var in = file.getInputStream()) {
+      var hash = java.security.MessageDigest.getInstance("SHA-256");
+      try (var hashing = new java.security.DigestInputStream(in, hash)) {
+        hashing.transferTo(OutputStream.nullOutputStream());
+      }
+      digest = HexFormat.of().formatHex(hash.digest());
     } catch (java.security.NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }
@@ -136,8 +137,9 @@ public class AttachmentService {
                     }
                 }
               });
-          try {
-            Files.write(target, bytes, StandardOpenOption.WRITE);
+          try (var input = file.getInputStream();
+              var output = Files.newOutputStream(target, StandardOpenOption.WRITE)) {
+            input.transferTo(output);
           } catch (IOException e) {
             throw new UncheckedIOException(e);
           }

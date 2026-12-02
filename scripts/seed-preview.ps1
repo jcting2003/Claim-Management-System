@@ -18,18 +18,28 @@ $manager = Connect-PreviewUser 'th.manager'
 $policies = (Invoke-RestMethod "$BaseUrl/api/v1/policies" -WebSession $customer.Session).items
 $officers = Invoke-RestMethod "$BaseUrl/api/v1/teams/me/officers" -WebSession $manager.Session
 $scenarios = @(
-    @{Type='MOTOR';State='SUBMITTED';Description='Fictional preview: rear bumper damaged while parked outside a shopping centre.'},
-    @{Type='PROPERTY';State='UNDER_REVIEW';Description='Fictional preview: a burst pipe caused water damage to the kitchen cabinets.'},
-    @{Type='MOTOR';State='INFORMATION_NEEDED';Description='Fictional preview: windscreen cracked after a stone struck the vehicle.'},
-    @{Type='PROPERTY';State='SUBMITTED';Description='Fictional preview: roof tiles were damaged during heavy rainfall.'},
-    @{Type='MOTOR';State='UNDER_REVIEW';Description='Fictional preview: minor collision at an intersection; repair assessment available.'},
-    @{Type='PROPERTY';State='INFORMATION_NEEDED';Description='Fictional preview: stormwater entered the ground floor and damaged furniture.'},
-    @{Type='MOTOR';State='REJECTED';Description='Fictional preview: request relating to routine vehicle servicing.'}
+    @{Type='MOTOR';Incident='COLLISION';State='SUBMITTED';Description='Fictional preview: rear bumper damaged while parked outside a shopping centre.'},
+    @{Type='PROPERTY';Incident='OTHER';State='UNDER_REVIEW';Description='Fictional preview: a burst pipe caused water damage to the kitchen cabinets.'},
+    @{Type='MOTOR';Incident='GLASS';State='INFORMATION_NEEDED';Description='Fictional preview: windscreen cracked after a stone struck the vehicle.'},
+    @{Type='PROPERTY';Incident='OTHER';State='SUBMITTED';Description='Fictional preview: roof tiles were damaged during heavy rainfall.'},
+    @{Type='MOTOR';Incident='COLLISION';State='UNDER_REVIEW';Description='Fictional preview: minor collision at an intersection; repair assessment available.'},
+    @{Type='PROPERTY';Incident='FLOOD';State='INFORMATION_NEEDED';Description='Fictional preview: stormwater entered the ground floor and damaged furniture.'},
+    @{Type='MOTOR';Incident='OTHER';State='REJECTED';Description='Fictional preview: request relating to routine vehicle servicing.'}
 )
 for($i=0;$i -lt $scenarios.Count;$i++) {
     $s=$scenarios[$i];$policy=$policies | Where-Object claimType -eq $s.Type | Select-Object -First 1
     $headers=@{}+$customer.Headers;$headers['Idempotency-Key']="preview-v1-claim-$i"
-    $claim=Invoke-RestMethod "$BaseUrl/api/v1/claims" -Method Post -WebSession $customer.Session -Headers $headers -ContentType 'application/json' -Body (@{policyId=$policy.id;incidentAt='2026-11-28T08:30:00Z';location='Bangkok, Thailand';description=$s.Description}|ConvertTo-Json)
+    $preview=Invoke-RestMethod "$BaseUrl/api/v1/policies/$($policy.id)/document-checklist?incidentType=$($s.Incident)" -WebSession $customer.Session
+    $legacyBody=@{policyId=$policy.id;incidentAt='2026-11-28T08:30:00Z';location='Bangkok, Thailand';description=$s.Description}
+    $declarations=@($preview.items | Where-Object required | ForEach-Object { [ordered]@{code=$_.code;intent='UPLOAD_LATER'} })
+    $body=$legacyBody+@{incidentType=$s.Incident;checklistVersion=$preview.version;documentDeclarations=$declarations}
+    try {
+        $claim=Invoke-RestMethod "$BaseUrl/api/v1/claims" -Method Post -WebSession $customer.Session -Headers $headers -ContentType 'application/json' -Body ($body | ConvertTo-Json -Depth 6)
+    } catch {
+        if ([int]$_.Exception.Response.StatusCode -ne 409) { throw }
+        # A pre-checklist run stored the original body against this key. Recover its claim ID.
+        $claim=Invoke-RestMethod "$BaseUrl/api/v1/claims" -Method Post -WebSession $customer.Session -Headers $headers -ContentType 'application/json' -Body ($legacyBody | ConvertTo-Json)
+    }
     $detail=Invoke-RestMethod "$BaseUrl/api/v1/claims/$($claim.id)" -WebSession $manager.Session
     if($s.State -ne 'SUBMITTED' -and $detail.status -eq 'SUBMITTED') {
         $assigned=$officers | Where-Object id -eq $detail.assigneeId | Select-Object -First 1
