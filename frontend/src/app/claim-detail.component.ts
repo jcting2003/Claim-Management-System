@@ -166,7 +166,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
     );
   }
   changeTab(value: string) {
-    if (this.busy()) return;
+    if (this.busy() || value === this.tab()) return;
     this.documentEditing = false;
     this.tab.set(value);
     this.tabChanged.emit(value);

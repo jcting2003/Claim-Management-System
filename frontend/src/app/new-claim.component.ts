@@ -70,6 +70,7 @@ export class NewClaimComponent implements AfterViewInit {
   explanations: Record<string, string> = {};
   pendingNotes = new Map<string, string>();
   private sequence = 0;
+  private conflictedPreviewVersion?: string;
   categories() {
     return this.policies.find((p) => p.id === this.policyId)?.claimType ===
       "MOTOR"
@@ -89,6 +90,7 @@ export class NewClaimComponent implements AfterViewInit {
       input.value = policy ? this.policyId : this.category;
       return;
     }
+    this.conflictedPreviewVersion = undefined;
     this.explanations = {};
     this.deferred = {};
     this.draft.documents = [];
@@ -109,7 +111,21 @@ export class NewClaimComponent implements AfterViewInit {
       const p = await this.api.get<ChecklistPreview>(
         `/policies/${this.policyId}/document-checklist?incidentType=${this.category}`,
       );
-      if (seq === this.sequence) this.preview.set(p);
+      if (seq !== this.sequence) return;
+      if (
+        this.conflictedPreviewVersion !== undefined &&
+        this.conflictedPreviewVersion !== p.version
+      ) {
+        this.draft.documents = [];
+        this.documents.set([]);
+        this.deferred = {};
+        this.explanations = {};
+        this.error.set(
+          "Document guidance changed. Review the updated checklist and select your documents again.",
+        );
+      }
+      this.conflictedPreviewVersion = undefined;
+      this.preview.set(p);
     } catch (e) {
       if (seq === this.sequence) this.error.set((e as Error).message);
     }
@@ -196,14 +212,10 @@ export class NewClaimComponent implements AfterViewInit {
       }
     } catch (e) {
       if (!this.draft.claim && (e as { status: number }).status === 409) {
-        const previous = this.preview()?.version;
+        this.conflictedPreviewVersion = this.preview()?.version;
         await this.loadPreview();
-        if (previous !== this.preview()?.version) {
-          this.draft.documents = [];
-          this.documents.set([]);
-          this.deferred = {};
-          this.explanations = {};
-        }
+        if (!this.error()) this.error.set((e as Error).message);
+        return;
       }
       this.error.set(
         (this.draft.claim && this.pendingNotes.size

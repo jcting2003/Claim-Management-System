@@ -5,7 +5,7 @@
   "scripts": {
     "start": "ng serve --host 127.0.0.1 --port 4200 --proxy-config proxy.conf.json",
     "build": "ng build",
-    "test": "node --test src/app/view-model.test.mjs src/app/submission.test.mjs src/app/latest-request.test.mjs src/app/workspace-location.test.mjs src/app/checklist-model.test.mjs"
+    "test": "node --test src/app/view-model.test.mjs src/app/submission.test.mjs src/app/latest-request.test.mjs src/app/workspace-location.test.mjs src/app/checklist-model.test.mjs src/app/checklist-components.test.cjs"
   },
   "dependencies": {
     "@angular/common": "21.2.26",
