@@ -2,7 +2,26 @@
 
 A local, backend-first claims platform built with Java 21, Spring Boot, PostgreSQL and Kafka. One modular application handles policies, assignment, review, messaging, evidence, decisions and reporting. An isolated payment simulator stands in for another department.
 
-For the assessment walkthrough and requirement mapping, see the [submission guide](docs/submission-guide.md).
+## Documentation: where to find it and what it contains
+
+All project documents are committed alongside the code in the **docs/** folder on the **codex/claims-backend** branch. If you are browsing GitHub, select that branch; the main branch contains only the initial commit.
+
+For assessment review, start with the **submission guide** and **AI working journal**, then use the technical references as needed.
+
+| Document and location | What it contains |
+| --- | --- |
+| [Submission guide — docs/submission-guide.md](docs/submission-guide.md) | Branch-specific clone and setup instructions, a short demo walkthrough, a mapping to the assessment requirements, architecture decisions, and known limitations. |
+| [AI working journal — docs/ai-journal.md](docs/ai-journal.md) | The required AI collaboration log: what I asked the AI, what I accepted, challenged or overrode, and brief reasons. Includes the shared conversation reference, running implementation notes, verification results, and proposals that were not implemented. |
+| [API guide — docs/api.md](docs/api.md) | REST endpoints, password-free demo account selection, request and response conventions, permissions, validation, document checklists, notifications, and error codes. |
+| [Payment events — docs/events.md](docs/events.md) | Kafka payment-request and result contracts, event examples, duplicate handling, and failure/recovery behaviour. |
+| [Platform design — docs/superpowers/specs/2026-12-02-claims-platform-design.md](docs/superpowers/specs/2026-12-02-claims-platform-design.md) | Architecture, roles, data model, claim lifecycle, assignment rules, reporting, payment integration, assumptions, and scope boundaries. |
+| [Document checklist design — docs/superpowers/specs/2026-12-02-document-checklist-design.md](docs/superpowers/specs/2026-12-02-document-checklist-design.md) | Evidence requirements, upload-later declarations, staff acceptance/rejection, replacement history, alerts, and the claim-approval gate. |
+| [Backend plan — docs/superpowers/plans/2026-12-02-backend.md](docs/superpowers/plans/2026-12-02-backend.md) | The backend implementation sequence and planned verification for the core claim journey. |
+| [Angular plan — docs/superpowers/plans/2026-12-02-angular-preview.md](docs/superpowers/plans/2026-12-02-angular-preview.md) | The frontend implementation plan for claimant, officer, and manager experiences. |
+| [Checklist plan — docs/superpowers/plans/2026-12-02-document-checklist.md](docs/superpowers/plans/2026-12-02-document-checklist.md) | The implementation steps and regression checks for tracked evidence and document review. |
+| [Demo account plan — docs/superpowers/plans/2026-12-02-demo-accounts.md](docs/superpowers/plans/2026-12-02-demo-accounts.md) | The change from password-based demo access to local account selection, while retaining sessions, CSRF, and role/ownership checks. |
+
+The specs and plans record design and implementation decisions; they can include proposed or deferred work. Use this README and the API guide for current behaviour, and the journal for what was actually implemented and verified. Earlier journal entries describe the state at that point in development.
 
 ## Run locally
 
@@ -80,14 +99,6 @@ Replace `th` with `hk`, `id`, `nz`, `kr`, or `tw` for other markets. Demo polici
 - Authorised evidence downloads; JPEG, PNG and PDF uploads, maximum 10 MiB each and 10 files per claim.
 - Exposure reports separate currencies and identify unestimated claims.
 - Selected-account sessions and CSRF protect writes. Claim changes require If-Match; retriable commands use Idempotency-Key.
-
-## Documentation
-
-- [API guide](docs/api.md): demo account selection, endpoints, payloads, errors and permissions.
-- [Payment events](docs/events.md): schemas and recovery behaviour.
-- [Design](docs/superpowers/specs/2026-12-02-claims-platform-design.md).
-- [Implementation plan](docs/superpowers/plans/2026-12-02-backend.md).
-- [AI working journal](docs/ai-journal.md).
 
 ## Code organisation
 
