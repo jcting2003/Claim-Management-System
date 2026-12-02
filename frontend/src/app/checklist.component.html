@@ -149,7 +149,7 @@
               }}
               {{ f.file?.name || f.target?.originalName }}
             </h4>
-            @if (f.action !== "upload") {
+            @if (f.action !== "upload" && !(f.action === "deferral" && item.deferred)) {
               <label class="field"
                 >Reason {{ reasonRequired(f) ? "(required)" : "(optional)"
                 }}<textarea

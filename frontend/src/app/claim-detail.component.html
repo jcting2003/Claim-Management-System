@@ -63,7 +63,12 @@
         </button>
       </div>
       @if (tab() === "overview") {
-        @if (checklist()?.approvalBlocked) {
+        @if (canReview() && mayDecide(actor, c) && checklist()?.version !== c.version) {
+          <section class="request-card">
+            <p>The claim and document checklist changed while loading. Reload to review the current evidence before approving.</p>
+            <button class="text-button" (click)="refresh()">Reload claim and documents</button>
+          </section>
+        } @else if (checklist()?.approvalBlocked) {
           <section class="request-card">
             <h3>Outstanding documents</h3>
             <p>
@@ -121,7 +126,7 @@
               @if (mayDecide(actor, c)) {
                 <button
                   class="button primary"
-                  [disabled]="checklist()?.approvalBlocked"
+                  [disabled]="approvalVersion() === null"
                   (click)="begin('approve')"
                 >
                   Approve</button
@@ -225,7 +230,7 @@
                 [disabled]="busy()"
               >
                 Cancel</button
-              ><button class="button primary" type="submit" [disabled]="busy()">
+              ><button class="button primary" type="submit" [disabled]="busy() || (action === 'approve' && !approvalFormCurrent())">
                 {{ busy() ? "Saving…" : "Confirm" }}
               </button>
             </div>

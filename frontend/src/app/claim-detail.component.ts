@@ -216,9 +216,20 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
       this.claim()?.status ?? "",
     );
   }
+  approvalVersion() {
+    const evidence = this.checklist();
+    return evidence && !evidence.approvalBlocked && evidence.version === this.claim()?.version
+      ? evidence.version
+      : null;
+  }
+  approvalFormCurrent() {
+    return this.approvalVersion() === this.actionVersion;
+  }
   begin(action: string) {
     if (this.busy()) return;
-    this.actionVersion = this.claim()?.version ?? 0;
+    const version = action === "approve" ? this.approvalVersion() : this.claim()?.version;
+    if (version == null) return;
+    this.actionVersion = version;
     this.action = action;
     this.text = "";
     this.amount = this.claim()?.estimatedAmount ?? "";
@@ -237,6 +248,10 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
         path = "/start-review";
         break;
       case "approve":
+        if (!this.approvalFormCurrent()) {
+          this.error.set("Reload the claim and review the current evidence before approving.");
+          return;
+        }
         path = "/approve";
         body = { approvedAmount: this.amount, explanation: this.text.trim() };
         break;

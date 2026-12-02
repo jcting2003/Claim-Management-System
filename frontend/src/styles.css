@@ -1024,7 +1024,7 @@ dialog::backdrop {
   height: 100dvh;
   max-height: 100dvh;
   width: 590px;
-  max-width: 100vw;
+  max-width: 100%;
   position: fixed;
   inset: 0 0 0 auto;
   margin: 0;
@@ -1677,7 +1677,7 @@ dialog::backdrop {
     grid-template-columns: 1fr;
   }
   .detail-dialog {
-    width: 100vw;
+    width: 100%;
   }
   .dialog-heading {
     padding: 23px 20px;

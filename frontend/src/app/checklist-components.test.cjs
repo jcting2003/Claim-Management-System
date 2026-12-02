@@ -107,3 +107,50 @@ test("reselecting Documents during review keeps an in-flight poll from replacing
   view.changeTab("overview");
   assert.equal(view.documentEditing, false);
 });
+
+for (const [claimVersion, evidenceVersion] of [[9, 8], [8, 9]]) {
+  test("approval stays closed for claim " + claimVersion + " and evidence " + evidenceVersion, async () => {
+    const view = component(ClaimDetailComponent, {
+      get: async (path) => {
+        if (path === "/claims/c") return { id: "c", version: claimVersion };
+        if (path.endsWith("/document-checklist"))
+          return { version: evidenceVersion, approvalBlocked: false, events: [] };
+        return { items: [], totalPages: 1 };
+      },
+    });
+    view.claimId = "c";
+    view.actor = { role: "OFFICER" };
+    await view.load();
+    view.begin("approve");
+    assert.equal(view.action, "");
+  });
+}
+
+test("an open approval cannot submit older evidence with a newer displayed claim", async () => {
+  const sent = [];
+  const view = component(ClaimDetailComponent, { send: async (...args) => sent.push(args) });
+  view.claim.set({ id: "c", version: 8 });
+  view.checklist.set({ version: 8, approvalBlocked: false });
+  view.begin("approve");
+  assert.equal(view.action, "approve");
+  view.claim.set({ id: "c", version: 9 });
+  await view.act();
+  assert.deepEqual(sent, []);
+});
+
+test("an open approval sends its reviewed version and keeps the server conflict visible", async () => {
+  let version;
+  const view = component(ClaimDetailComponent, {
+    send: async (_path, _method, _body, expectedVersion) => {
+      version = expectedVersion;
+      throw Error("Claim changed. Reload.");
+    },
+  });
+  view.claim.set({ id: "c", version: 8 });
+  view.checklist.set({ version: 8, approvalBlocked: false });
+  view.begin("approve");
+  await view.act();
+  assert.equal(version, 8);
+  assert.equal(view.action, "approve");
+  assert.equal(view.error(), "Claim changed. Reload.");
+});

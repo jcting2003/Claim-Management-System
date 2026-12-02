@@ -38,7 +38,12 @@ for($i=0;$i -lt $scenarios.Count;$i++) {
     } catch {
         if ([int]$_.Exception.Response.StatusCode -ne 409) { throw }
         # A pre-checklist run stored the original body against this key. Recover its claim ID.
-        $claim=Invoke-RestMethod "$BaseUrl/api/v1/claims" -Method Post -WebSession $customer.Session -Headers $headers -ContentType 'application/json' -Body ($legacyBody | ConvertTo-Json)
+        $creationConflict = $_
+        try {
+            $claim=Invoke-RestMethod "$BaseUrl/api/v1/claims" -Method Post -WebSession $customer.Session -Headers $headers -ContentType 'application/json' -Body ($legacyBody | ConvertTo-Json)
+        } catch {
+            throw $creationConflict
+        }
     }
     $detail=Invoke-RestMethod "$BaseUrl/api/v1/claims/$($claim.id)" -WebSession $manager.Session
     if($s.State -ne 'SUBMITTED' -and $detail.status -eq 'SUBMITTED') {

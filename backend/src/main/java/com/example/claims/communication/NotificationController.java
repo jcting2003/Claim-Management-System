@@ -12,9 +12,9 @@ public class NotificationController {
   public record Seen(UUID claimId, String source, List<UUID> ids) {}
 
   @Operation(
-      summary = "Mark displayed replies read",
+      summary = "Mark displayed replies and claim activity as read",
       description =
-          "Marks only the supplied message or activity IDs for an accessible claim. At most 100 IDs. Session and CSRF required.")
+          "Marks only the supplied message or activity IDs, including document events, for an accessible claim. At most 100 IDs. Session and CSRF required.")
   @PostMapping("/seen")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void seen(@RequestBody Seen body) {
@@ -30,9 +30,9 @@ public class NotificationController {
   }
 
   @Operation(
-      summary = "List unread shared replies for accessible claims",
+      summary = "List unread replies and claim activity for accessible claims",
       description =
-          "Excludes own messages and internal notes. Newest first. Read status is per user.")
+          "Includes document activity. Excludes own messages and internal notes. Newest first. Read status is per user.")
   @GetMapping
   public Map<String, Object> list(
       @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
@@ -40,9 +40,9 @@ public class NotificationController {
   }
 
   @Operation(
-      summary = "Mark one accessible reply notification as read",
+      summary = "Mark an accessible reply or claim activity notification as read",
       description =
-          "Idempotent. Requires session and CSRF; other users' unread state is unchanged.")
+          "Supports document activity. Idempotent. Requires session and CSRF; other users' unread state is unchanged.")
   @PostMapping("/{source}/{id}/read")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void read(@PathVariable String source, @PathVariable UUID id) {
