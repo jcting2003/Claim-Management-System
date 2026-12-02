@@ -15,6 +15,10 @@ public class AssignmentService {
   }
 
   public void assign(UUID team, UUID claim) {
+    assign(team, claim, true);
+  }
+
+  private void assign(UUID team, UUID claim, boolean initialSubmission) {
     d.db.queryForList("select id from team where id=? for update", team);
     var c = d.one("select * from claim where id=? for update", claim);
     if (c.get("assignee_id") != null) return;
@@ -32,7 +36,11 @@ public class AssignmentService {
             c.get("claim_type"));
     if (candidates.isEmpty()) return;
     UUID officer = (UUID) candidates.getFirst().get("user_id");
-    d.db.update("update claim set assignee_id=? where id=?", officer, claim);
+    d.db.update(
+        "update claim set assignee_id=?, version=version+?, updated_at=now() where id=?",
+        officer,
+        initialSubmission ? 0 : 1,
+        claim);
     d.db.update("update officer_profile set last_assigned_at=now() where user_id=?", officer);
     d.audit(claim, team, null, "ASSIGNED", "Assigned to a qualified officer.", "INTERNAL");
   }
@@ -40,9 +48,16 @@ public class AssignmentService {
   @Scheduled(fixedDelay = 30000, initialDelay = 30000)
   @Transactional
   public void sweep() {
-    for (var row :
-        d.db.queryForList(
-            "select id,team_id from claim where assignee_id is null and status='SUBMITTED' order by team_id,created_at,id limit 100"))
-      assign((UUID) row.get("team_id"), (UUID) row.get("id"));
+    // Bound each queue separately: an ineligible motor backlog cannot starve property or another
+    // market.
+    for (var team : d.db.queryForList("select id from team order by id")) {
+      for (String type : List.of("MOTOR", "PROPERTY")) {
+        for (var row :
+            d.db.queryForList(
+                "select id from claim where team_id=? and claim_type=? and assignee_id is null and status='SUBMITTED' order by created_at,id limit 100",
+                team.get("id"),
+                type)) assign((UUID) team.get("id"), (UUID) row.get("id"), false);
+      }
+    }
   }
 }

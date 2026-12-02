@@ -112,6 +112,7 @@ public class ApiDocumentation {
                   "fieldErrors",
                   new ArraySchema().items(new ObjectSchema())),
               List.of("status", "code", "detail")));
+      ResponseSchemas.register(components);
       api.getPaths()
           .forEach(
               (path, item) ->
@@ -179,6 +180,7 @@ public class ApiDocumentation {
                                       });
                             if (operation.getResponses() == null)
                               operation.setResponses(new ApiResponses());
+                            ResponseSchemas.apply(path, method, operation);
                             for (String code :
                                 List.of("401", "403", "404", "409", "412", "422", "428"))
                               operation

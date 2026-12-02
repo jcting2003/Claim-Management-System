@@ -14,9 +14,11 @@ class PaymentStore:
             db.execute('CREATE TABLE IF NOT EXISTS payments (id TEXT PRIMARY KEY, request TEXT NOT NULL, result TEXT NOT NULL)')
 
     def complete(self, request):
-        if request.get('schemaVersion') != 1 or request.get('eventType') != 'PaymentRequested':
+        if not isinstance(request, dict) or request.get('schemaVersion') != 1 or request.get('eventType') != 'PaymentRequested':
             raise ValueError('Unsupported payment request')
         payload = request['payload']
+        if not isinstance(payload, dict):
+            raise ValueError('Payment payload must be an object')
         required = ('paymentRequestId', 'claimId', 'amount', 'currency', 'recipientRef')
         if any(not isinstance(payload.get(field), str) or not payload[field] for field in required):
             raise ValueError('Missing payment request field')
@@ -38,6 +40,19 @@ class PaymentStore:
             return result
 
 
+def process_record(raw, store, publish):
+    """Return only after a result or quarantine record has been durably published."""
+    try:
+        request = json.loads(raw)
+        result = store.complete(request)
+    except (KeyError, ValueError, TypeError, UnicodeError) as error:
+        publish('payments.requested.v1.DLT', 'invalid', {
+            'error': str(error), 'raw': raw.decode('utf-8', errors='replace')})
+        return
+    publish('payments.completed.v1', result['payload']['paymentRequestId'], result)
+    logging.info('Confirmed simulated payment %s', result['payload']['paymentRequestId'])
+
+
 def main():
     from kafka import KafkaConsumer, KafkaProducer
     logging.basicConfig(level=logging.INFO)
@@ -47,18 +62,12 @@ def main():
                              key_serializer=str.encode, value_serializer=lambda value: json.dumps(value).encode())
     consumer = KafkaConsumer('payments.requested.v1', bootstrap_servers=broker,
                              group_id='external-payment-simulator', auto_offset_reset='earliest',
-                             enable_auto_commit=False, value_deserializer=lambda value: json.loads(value))
+                             enable_auto_commit=False)
+    def publish(topic, key, value):
+        producer.send(topic, key=key, value=value).get(timeout=20)
     for message in consumer:
-        try:
-            result = store.complete(message.value)
-        except (KeyError, ValueError, TypeError) as error:
-            logging.error('Rejected request at partition %s offset %s: %s', message.partition, message.offset, error)
-            producer.send('payments.requested.v1.DLT', key='invalid', value=message.value).get(timeout=20)
-            consumer.commit()
-            continue
-        producer.send('payments.completed.v1', key=result['payload']['paymentRequestId'], value=result).get(timeout=20)
+        process_record(message.value, store, publish)
         consumer.commit()
-        logging.info('Confirmed simulated payment %s', result['payload']['paymentRequestId'])
 
 
 if __name__ == '__main__':

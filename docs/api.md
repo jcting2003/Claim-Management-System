@@ -71,3 +71,7 @@ Performance counts approved and rejected decisions by decidedAt, including appro
 Errors use problem JSON with a machine-readable `code`. 401 means sign in; 403 means the action or CSRF token is not permitted; 404 covers missing and inaccessible resources; 409 means a workflow or idempotency conflict; 412 means stale If-Match; 428 means missing If-Match; 413 means too large; 415 means unsupported file type; 422 means invalid request data.
 
 Never silently retry a stale decision with a new version: refresh the claim and let the officer review the changes. Payment errors remain internal; they do not turn an approved claim into a rejected one.
+
+## Current metadata limitations
+
+The OpenAPI success schemas describe claimant and staff claim details separately. Two small metadata gaps remain: Swagger marks Idempotency-Key required for start-review and information-request creation although those endpoints do not require it; staff allowedActions does not yet list estimate and internal-note operations. Use the route table above for those operations until the metadata follow-up is complete.

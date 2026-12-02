@@ -106,9 +106,14 @@ public class ClaimService {
         "openInformationRequest", requests.isEmpty() ? null : Data.camel(requests.getFirst()));
     var payment =
         d.db.queryForList(
-            "select status,amount,currency,payment_reference,completed_at from payment_request where claim_id=?",
+            "select status,amount,currency,payment_reference,completed_at,last_error from payment_request where claim_id=?",
             id);
-    result.put("payment", payment.isEmpty() ? null : Data.camel(payment.getFirst()));
+    Map<String, Object> paymentView = payment.isEmpty() ? null : Data.camel(payment.getFirst());
+    if (a.claimant() && paymentView != null) {
+      paymentView.remove("lastError");
+      if (paymentView.get("status").equals("FAILED")) paymentView.put("status", "PENDING");
+    }
+    result.put("payment", paymentView);
     String state = (String) row.get("status");
     List<String> actions = new ArrayList<>(List.of("ADD_MESSAGE"));
     if (ClaimRules.active(state)) actions.add("UPLOAD_EVIDENCE");
@@ -242,7 +247,12 @@ public class ClaimService {
             throw ApiException.invalid("Invalid attachment ID.");
           }
           d.one("select id from attachment where id=? and claim_id=?", file, id);
-          d.db.update("update attachment set request_id=? where id=?", request, file);
+          d.db.update(
+              "update attachment set request_id=coalesce(request_id,?) where id=?", request, file);
+          d.db.update(
+              "insert into information_request_attachment(request_id,attachment_id) values(?,?) on conflict do nothing",
+              request,
+              file);
         }
         d.db.update(
             "update information_request set response_text=?,responded_at=now() where id=?",

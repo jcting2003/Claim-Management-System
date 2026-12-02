@@ -31,6 +31,7 @@ class BackendIntegrationTest {
   @Autowired JdbcTemplate db;
   @Autowired com.example.claims.payments.PaymentResults paymentResults;
   @Autowired com.example.claims.claims.ClaimService claimService;
+  @Autowired com.example.claims.assignment.AssignmentService assignmentService;
 
   @BeforeEach
   void reset() {
@@ -316,6 +317,141 @@ class BackendIntegrationTest {
         .isEqualTo("uuid");
     assertThat(api.at("/components/securitySchemes/sessionCookie/name").asText())
         .isEqualTo("JSESSIONID");
+  }
+
+  @Test
+  void sweepDoesNotStarveEligibleClaimsBehindAnIneligibleBatch() throws Exception {
+    String id = create(UUID.randomUUID().toString(), "th-MOTOR").get("id").asText();
+    db.update("update officer_profile set capacity=0");
+    db.update("update claim set assignee_id=null where id=?", UUID.fromString(id));
+    db.update(
+        """
+      insert into claim(id,reference,policy_id,claimant_id,team_id,market_code,claim_type,currency,status,incident_at,location,description,policy_snapshot,created_at)
+      select gen_random_uuid(), 'QUEUED-'||n, policy_id,claimant_id,team_id,market_code,claim_type,currency,status,incident_at,location,description,policy_snapshot,created_at-interval '1 day'
+      from claim cross join generate_series(1,100) n where id=?
+      """,
+        UUID.fromString(id));
+    String property = create(UUID.randomUUID().toString(), "th-PROPERTY").get("id").asText();
+    db.update("update officer_profile set capacity=1 where user_id=?", DemoData.id("th.property"));
+    db.update(
+        "update officer_capability set readiness='IN_TRAINING' where officer_id=? and claim_type='MOTOR'",
+        DemoData.id("th.property"));
+    try {
+      assignmentService.sweep();
+      assertThat(
+              db.queryForObject(
+                  "select assignee_id from claim where id=?",
+                  UUID.class,
+                  UUID.fromString(property)))
+          .isEqualTo(DemoData.id("th.property"));
+    } finally {
+      db.update(
+          "update officer_capability set readiness='QUALIFIED' where officer_id=? and claim_type='MOTOR'",
+          DemoData.id("th.property"));
+    }
+  }
+
+  @Test
+  void automaticAssignmentInvalidatesAStaleManagerVersion() throws Exception {
+    db.update("update officer_profile set capacity=0");
+    String id = create(UUID.randomUUID().toString(), "th-MOTOR").get("id").asText();
+    db.update("update officer_profile set capacity=5");
+    assignmentService.sweep();
+    mvc.perform(
+            post("/api/v1/claims/" + id + "/reassign")
+                .with(user("th.manager"))
+                .with(csrf())
+                .header("If-Match", "\"0\"")
+                .contentType("application/json")
+                .content(
+                    json.writeValueAsString(
+                        Map.of("officerId", DemoData.id("th.property"), "reason", "Old view"))))
+        .andExpect(status().isPreconditionFailed());
+  }
+
+  @Test
+  void paymentFailuresAreInternalAndStaffCanSeeTheReason() throws Exception {
+    String id = create(UUID.randomUUID().toString(), "th-MOTOR").get("id").asText();
+    command(id, "start-review", "th.motor", 0, "{}");
+    command(
+        id, "approve", "th.motor", 1, "{\"approvedAmount\":\"100\",\"explanation\":\"Approved\"}");
+    db.update("update payment_request set status='FAILED',last_error='BANK_UNAVAILABLE'");
+    mvc.perform(get("/api/v1/claims/" + id).with(user("th.claimant")))
+        .andExpect(jsonPath("$.payment.status").value("PENDING"))
+        .andExpect(jsonPath("$.payment.lastError").doesNotExist());
+    mvc.perform(get("/api/v1/claims/" + id).with(user("th.motor")))
+        .andExpect(jsonPath("$.payment.lastError").value("BANK_UNAVAILABLE"));
+  }
+
+  @Test
+  void evidenceReusePreservesTheEarlierRequestAssociation() throws Exception {
+    String id = create(UUID.randomUUID().toString(), "th-MOTOR").get("id").asText();
+    command(id, "start-review", "th.motor", 0, "{}");
+    var waiting =
+        command(id, "information-requests", "th.motor", 1, "{\"question\":\"Evidence?\"}");
+    String first = waiting.get("openInformationRequest").get("id").asText();
+    var file =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "report.pdf", "application/pdf", "%PDF-1.4 evidence".getBytes());
+    String attachment =
+        json.readTree(
+                mvc.perform(
+                        multipart("/api/v1/claims/" + id + "/attachments")
+                            .file(file)
+                            .with(user("th.claimant"))
+                            .with(csrf()))
+                    .andExpect(status().isCreated())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString())
+            .get("id")
+            .asText();
+    String response =
+        json.writeValueAsString(
+            Map.of("response", "See report", "attachmentIds", List.of(attachment)));
+    command(id, "information-requests/" + first + "/response", "th.claimant", 2, response);
+    var again =
+        command(
+            id,
+            "information-requests",
+            "th.motor",
+            3,
+            "{\"question\":\"Confirm the same report?\"}");
+    String second = again.get("openInformationRequest").get("id").asText();
+    command(id, "information-requests/" + second + "/response", "th.claimant", 4, response);
+    assertThat(
+            db.queryForObject(
+                "select request_id from attachment where id=?",
+                UUID.class,
+                UUID.fromString(attachment)))
+        .isEqualTo(UUID.fromString(first));
+    assertThat(
+            db.queryForObject(
+                "select count(*) from information_request_attachment where attachment_id=?",
+                Integer.class,
+                UUID.fromString(attachment)))
+        .isEqualTo(2);
+  }
+
+  @Test
+  void openApiDescribesRoleSpecificClaimSuccessResponses() throws Exception {
+    JsonNode api =
+        json.readTree(
+            mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString());
+    assertThat(api.at("/components/schemas/ClaimantClaim/properties/version/type").asText())
+        .isEqualTo("integer");
+    assertThat(
+            api.at("/components/schemas/ClaimantClaim/properties/estimatedAmount").isMissingNode())
+        .isTrue();
+    assertThat(api.at("/components/schemas/StaffClaim/properties/estimatedAmount/type").asText())
+        .isEqualTo("string");
+    assertThat(
+            api.at(
+                    "/paths/~1api~1v1~1claims~1{id}/get/responses/200/content/application~1json/schema/anyOf")
+                .size())
+        .isEqualTo(2);
+    assertThat(api.at("/components/schemas/ClaimPage/properties/items/items/$ref").asText())
+        .endsWith("ClaimSummary");
   }
 
   private String submission(String policy) throws Exception {
