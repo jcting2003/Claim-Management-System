@@ -6,3 +6,4 @@ target/
 .worktrees/
 test-output/
 uploads/
+__pycache__/

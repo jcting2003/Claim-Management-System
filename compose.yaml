@@ -13,6 +13,11 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+  kafka-volume-init:
+    image: apache/kafka:4.1.2
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c", "chown 1000:1000 /data"]
+    volumes: ["kafka-data:/data"]
   kafka:
     image: apache/kafka:4.1.2
     environment:
@@ -28,6 +33,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
     volumes: ["kafka-data:/tmp/kraft-combined-logs"]
+    depends_on:
+      kafka-volume-init: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
       interval: 10s
@@ -46,6 +53,15 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
+  simulator:
+    build: ./simulator
+    profiles: [demo]
+    environment:
+      KAFKA_SERVERS: kafka:9092
+    volumes: ["simulator-data:/data"]
+    restart: on-failure
+    depends_on:
+      kafka: {condition: service_healthy}
   tests:
     image: maven:3.9.9-eclipse-temurin-21
     profiles: [test]
@@ -62,3 +78,4 @@ volumes:
   kafka-data:
   evidence:
   maven-cache:
+  simulator-data:
