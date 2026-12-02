@@ -90,7 +90,7 @@
       <div class="topbar-tools">
         @if (actor() && !switching()) {
           <claim-notifications
-            (openClaim)="selectedTab = $event.tab; selected.set($event.id)"
+            (openClaim)="selectedTab.set($event.tab); selected.set($event.id)"
           />
         }
         <span class="demo-tag">LOCAL DEMO</span
@@ -768,11 +768,12 @@
 }
 @if (selected() && actor()) {
   <claim-detail
-    [initialTab]="selectedTab"
+    [initialTab]="selectedTab()"
     [claimId]="selected()!"
     [actor]="actor()!"
-    (closed)="selected.set(null); selectedTab = 'overview'"
+    (closed)="selected.set(null); selectedTab.set('overview')"
     (changed)="updated()"
+    (tabChanged)="selectedTab.set($event)"
   />
 }
 @if (newClaim()) {

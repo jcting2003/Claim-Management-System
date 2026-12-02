@@ -37,6 +37,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
   @Input() initialTab = "overview";
   @Output() closed = new EventEmitter<void>();
   @Output() changed = new EventEmitter<void>();
+  @Output() tabChanged = new EventEmitter<string>();
   @ViewChild("dialog") dialog!: ElementRef<HTMLDialogElement>;
   private api = inject(ApiService);
   private timer?: ReturnType<typeof setInterval>;
@@ -157,6 +158,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
   }
   changeTab(value: string) {
     this.tab.set(value);
+    this.tabChanged.emit(value);
     void this.markSeen();
   }
   async markSeen() {

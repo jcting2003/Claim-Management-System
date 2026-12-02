@@ -1,4 +1,11 @@
-import { Component, inject, signal, computed, OnInit } from "@angular/core";
+import {
+  Component,
+  inject,
+  signal,
+  computed,
+  effect,
+  OnInit,
+} from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { ApiService } from "./api.service";
@@ -17,6 +24,7 @@ import { ClaimDetailComponent } from "./claim-detail.component";
 import { NewClaimComponent } from "./new-claim.component";
 import { NotificationsComponent } from "./notifications.component";
 import { statusLabel, nextStep, filterClaims } from "./view-model.mjs";
+import { readWorkspace, writeWorkspace } from "./workspace-location.mjs";
 
 @Component({
   selector: "app-root",
@@ -32,7 +40,7 @@ import { statusLabel, nextStep, filterClaims } from "./view-model.mjs";
   templateUrl: "./app.component.html",
 })
 export class AppComponent implements OnInit {
-  selectedTab = "overview";
+  selectedTab = signal("overview");
   private api = inject(ApiService);
   private generation = 0;
   private loadSequence = 0;
@@ -130,21 +138,51 @@ export class AppComponent implements OnInit {
       caption: "With the payments team",
     },
   ]);
+  constructor() {
+    effect(() => {
+      if (this.switching() || !this.actor()) return;
+      const location = {
+        market: this.market(),
+        role: this.demoRole(),
+        screen: this.screen(),
+        status: this.status(),
+        assignment: this.assignment(),
+        page: this.page(),
+        search: this.search(),
+        claimId: this.selected(),
+        claimTab: this.selectedTab(),
+      };
+      try {
+        writeWorkspace(localStorage, location);
+      } catch {
+        /* Storage can be disabled by the browser. */
+      }
+    });
+  }
   ngOnInit() {
-    void this.enter();
+    let saved: ReturnType<typeof readWorkspace>;
+    try {
+      saved = readWorkspace(localStorage);
+    } catch {
+      saved = readWorkspace(null);
+    }
+    this.market.set(saved.market);
+    this.demoRole.set(saved.role);
+    void this.enter(saved);
   }
   count(status: string) {
     return Number(
       this.workload().statuses.find((s) => s.status === status)?.count ?? 0,
     );
   }
-  async enter() {
+  async enter(restore?: ReturnType<typeof readWorkspace>) {
     if (this.switching() && this.actor()) return;
     const generation = ++this.generation;
     this.switching.set(true);
     this.loading.set(true);
     this.actor.set(null);
     this.selected.set(null);
+    this.selectedTab.set("overview");
     this.newClaim.set(false);
     this.error.set("");
     this.screen.set("claims");
@@ -168,6 +206,15 @@ export class AppComponent implements OnInit {
       if (generation !== this.generation) return;
       this.actor.set(actor);
       this.assignment.set(actor.role === "OFFICER" ? "mine" : "");
+      if (restore) {
+        this.screen.set(restore.screen);
+        this.status.set(restore.status);
+        this.assignment.set(restore.assignment);
+        this.page.set(restore.page);
+        this.search.set(restore.search);
+        this.selectedTab.set(restore.claimTab);
+        this.selected.set(restore.claimId);
+      }
       await this.load();
     } catch (e) {
       this.error.set(this.message(e));
@@ -208,6 +255,11 @@ export class AppComponent implements OnInit {
         ]);
       if (generation !== this.generation || sequence !== this.loadSequence)
         return;
+      if (this.page() > 0 && this.page() >= claims.totalPages) {
+        this.page.set(Math.max(0, claims.totalPages - 1));
+        await this.load();
+        return;
+      }
       this.claims.set(claims);
       this.policies.set(policies?.items ?? []);
       this.workload.set(workload ?? { statuses: [] });

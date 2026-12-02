@@ -58,3 +58,9 @@ Research sources:
 - https://www.icnz.org.nz/individuals/the-basics/
 - https://www.icnz.org.nz/individuals/motor/
 The final live notification check sent a second fictional claimant message through a separate HTTP session while the officer queue stayed open. Within the polling interval, the popup and red badge appeared; View claim opened the conversation containing that reply.
+
+## Workspace restoration on 2 December 2026
+
+Refresh restores the last demo role and market, navigation screen, claim filters/search/list page, and open claim/tab using versioned browser local storage. Saved values are validated against supported roles and screens; credentials, messages, document contents and unsent forms are excluded. Unavailable or malformed storage falls back safely. Restoring a list page beyond the current result count loads the last available page. Claim details still load through the authenticated API.
+
+Verification: all 15 frontend tests and the production build passed. Browser reload checks confirmed claimant My policies, motor officer identity, the open claim Conversation tab, the In review filter, a closed claim staying closed, and Hong Kong SAR market selection. Returned the preview to the Thailand motor officer queue. No backend changes or public deployment.

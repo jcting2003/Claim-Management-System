@@ -29,6 +29,8 @@ Optionally populate varied fictional Thailand claims with `./scripts/seed-previe
 
 Run `npm test` and `npm run build` in `frontend` to verify the UI. Open claim panels poll every 15 seconds while the page is visible; action forms retain their reviewed version. Search is explicitly limited to the current page. Conversations and activity load all API pages for this prototype; a paginated history UI is a future scaling improvement.
 
+Refreshing restores the last demo market, role, screen, filters, list page and open claim/tab in the same browser. Navigation preferences use local storage; unsent form contents and uploaded files are not saved there. Invalid or unavailable browser storage falls back to the default workspace.
+
 The first build downloads dependencies and images. Wait for the backend startup message. PostgreSQL listens on localhost:15432 for local tooling; Kafka and the simulator have no host ports. Named volumes preserve database data, evidence, broker state and simulator deduplication records.
 
 ```powershell
