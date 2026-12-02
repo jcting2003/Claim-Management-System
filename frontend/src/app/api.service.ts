@@ -61,14 +61,31 @@ export class ApiService {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   }
-  upload<T>(claimId: string, file: File) {
+  upload(
+    claimId: string,
+    file: File,
+    requirementId: string,
+    version: number,
+    key: string,
+    replacesAttachmentId?: string,
+  ) {
     const data = new FormData();
     data.append("file", file);
-    return this.request<T>(`/claims/${claimId}/attachments`, {
-      method: "POST",
-      headers: { [this.header]: this.token },
-      body: data,
-    });
+    data.append("requirementId", requirementId);
+    if (replacesAttachmentId)
+      data.append("replacesAttachmentId", replacesAttachmentId);
+    return this.request<{ claimVersion: number }>(
+      `/claims/${claimId}/attachments`,
+      {
+        method: "POST",
+        headers: {
+          [this.header]: this.token,
+          "If-Match": `"${version}"`,
+          "Idempotency-Key": key,
+        },
+        body: data,
+      },
+    );
   }
   private async request<T>(
     path: string,

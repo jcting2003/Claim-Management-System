@@ -40,6 +40,7 @@ import { readWorkspace, writeWorkspace } from "./workspace-location.mjs";
   templateUrl: "./app.component.html",
 })
 export class AppComponent implements OnInit {
+  focusRequirement = signal<string | null>(null);
   selectedTab = signal("overview");
   private api = inject(ApiService);
   private generation = 0;
@@ -299,6 +300,7 @@ export class AppComponent implements OnInit {
   created(id: string) {
     this.newClaim.set(false);
     this.notify("Your claim has been submitted.");
+    this.selectedTab.set("documents");
     this.selected.set(id);
     void this.load();
   }

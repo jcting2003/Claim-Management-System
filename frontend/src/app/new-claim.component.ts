@@ -12,9 +12,14 @@ import {
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { ApiService } from "./api.service";
-import { Policy } from "./models";
+import { declarations } from "./checklist-model.mjs";
+import { Checklist, ChecklistPreview, Policy } from "./models";
 import { IconComponent } from "./icon.component";
-import { validateDocuments, submitWithDocuments } from "./submission.mjs";
+import {
+  validateDocuments,
+  submitWithDocuments,
+  checklistUploader,
+} from "./submission.mjs";
 @Component({
   selector: "new-claim",
   standalone: true,
@@ -32,7 +37,13 @@ export class NewClaimComponent implements AfterViewInit {
   private previousBody = "";
   draft: {
     claim: { id: string; reference?: string } | null;
-    documents: { file: File; status: string; error: string }[];
+    documents: {
+      file: File;
+      code: string;
+      key: string;
+      status: string;
+      error: string;
+    }[];
   } = { claim: null, documents: [] };
   documents = signal<typeof this.draft.documents>([]);
   submittedClaim = signal<typeof this.draft.claim>(null);
@@ -53,27 +64,88 @@ export class NewClaimComponent implements AfterViewInit {
     if (this.draft.claim) this.created.emit(this.draft.claim.id);
     else this.closed.emit();
   }
-  selectFiles(event: Event) {
-    const input = event.target as HTMLInputElement;
-    if (this.busy() || this.draft.claim) {
-      input.value = "";
+  category = "";
+  preview = signal<ChecklistPreview | null>(null);
+  deferred: Record<string, boolean> = {};
+  explanations: Record<string, string> = {};
+  pendingNotes = new Map<string, string>();
+  private sequence = 0;
+  categories() {
+    return this.policies.find((p) => p.id === this.policyId)?.claimType ===
+      "MOTOR"
+      ? ["COLLISION", "THEFT", "GLASS", "OTHER"]
+      : ["FIRE", "FLOOD", "THEFT", "OTHER"];
+  }
+  async selection(event: Event, policy: boolean) {
+    const input = event.target as HTMLSelectElement;
+    if (
+      (this.documents().length ||
+        Object.values(this.deferred).some(Boolean) ||
+        Object.values(this.explanations).some(Boolean)) &&
+      !confirm(
+        "Clear selected documents and deferrals to change the checklist?",
+      )
+    ) {
+      input.value = policy ? this.policyId : this.category;
       return;
     }
-    const files = [
-      ...this.draft.documents.map((d) => d.file),
-      ...Array.from(input.files ?? []),
-    ];
-    const error = validateDocuments(files);
+    this.explanations = {};
+    this.deferred = {};
+    this.draft.documents = [];
+    this.documents.set([]);
+    this.fileError.set("");
+    if (policy) {
+      this.policyId = input.value;
+      this.category = "";
+    } else this.category = input.value;
+    await this.loadPreview();
+  }
+  async loadPreview() {
+    const seq = ++this.sequence;
+    this.preview.set(null);
+    this.error.set("");
+    if (!this.category || !this.policyId) return;
+    try {
+      const p = await this.api.get<ChecklistPreview>(
+        `/policies/${this.policyId}/document-checklist?incidentType=${this.category}`,
+      );
+      if (seq === this.sequence) this.preview.set(p);
+    } catch (e) {
+      if (seq === this.sequence) this.error.set((e as Error).message);
+    }
+  }
+  selectFiles(event: Event, code: string) {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    const error = validateDocuments([
+      ...this.documents()
+        .filter((d) => d.code === code)
+        .map((d) => d.file),
+      ...files,
+    ]);
     this.fileError.set(error);
-    if (!error) {
-      this.draft.documents = files.map((file) => ({
+    if (error || !files.length) return;
+    this.deferred[code] = false;
+    delete this.explanations[code];
+    this.draft.documents.push(
+      ...files.map((file) => ({
         file,
+        code,
+        key: crypto.randomUUID(),
         status: "queued",
         error: "",
-      }));
-      this.documents.set([...this.draft.documents]);
-    }
-    input.value = "";
+      })),
+    );
+    this.documents.set([...this.draft.documents]);
+  }
+  requirementTitle(code: string) {
+    return (
+      this.preview()?.items.find((item) => item.code === code)?.title ?? code
+    );
+  }
+  hasFiles(code: string) {
+    return this.documents().some((d) => d.code === code);
   }
   removeFile(index: number) {
     if (this.busy() || this.draft.claim) return;
@@ -82,7 +154,10 @@ export class NewClaimComponent implements AfterViewInit {
     this.fileError.set("");
   }
   hasFailedFiles() {
-    return this.documents().some((d) => d.status === "failed");
+    return (
+      this.pendingNotes.size > 0 ||
+      this.documents().some((d) => d.status === "failed")
+    );
   }
   async uploadDocuments(
     create: () => Promise<{ id: string; reference?: string }>,
@@ -92,15 +167,49 @@ export class NewClaimComponent implements AfterViewInit {
       const complete = await submitWithDocuments(
         this.draft,
         create,
-        (id: string, file: File) => this.api.upload(id, file),
+        checklistUploader(this.api),
         () => {
           this.submittedClaim.set(this.draft.claim);
           this.documents.set([...this.draft.documents]);
         },
       );
-      if (complete && this.draft.claim) this.created.emit(this.draft.claim.id);
+      const claim = this.draft.claim;
+      if (claim) {
+        for (const [code, reason] of this.pendingNotes) {
+          const root = "/claims/" + claim.id + "/document-checklist";
+          const list = await this.api.get<Checklist>(root);
+          const row = list.items.find((i) => i.code === code);
+          if (!row || !row.deferred)
+            throw Error(
+              "The deferral changed. Open claim documents to review it.",
+            );
+          if (row.deferReason !== reason)
+            await this.api.send(
+              root + "/" + row.id + "/deferral",
+              "PUT",
+              { deferred: true, reason },
+              list.version,
+            );
+          this.pendingNotes.delete(code);
+        }
+        if (complete) this.created.emit(claim.id);
+      }
     } catch (e) {
-      this.error.set((e as Error).message);
+      if (!this.draft.claim && (e as { status: number }).status === 409) {
+        const previous = this.preview()?.version;
+        await this.loadPreview();
+        if (previous !== this.preview()?.version) {
+          this.draft.documents = [];
+          this.documents.set([]);
+          this.deferred = {};
+          this.explanations = {};
+        }
+      }
+      this.error.set(
+        (this.draft.claim && this.pendingNotes.size
+          ? "Your claim is saved. A deferral explanation could not be confirmed. Retry unfinished updates or open claim documents. "
+          : "") + (e as Error).message,
+      );
     } finally {
       this.busy.set(false);
     }
@@ -125,7 +234,24 @@ export class NewClaimComponent implements AfterViewInit {
       this.error.set("The incident date cannot be in the future.");
       return;
     }
+    const preview = this.preview();
+    const intents =
+      preview && declarations(preview.items, this.documents(), this.deferred);
+    if (!preview || !intents) {
+      this.error.set(
+        "Choose a file or select upload later for each required document.",
+      );
+      return;
+    }
+    this.pendingNotes = new Map(
+      Object.entries(this.explanations)
+        .filter(([code, note]) => this.deferred[code] && note.trim())
+        .map(([code, note]) => [code, note.trim()]),
+    );
     const body = {
+      incidentType: this.category,
+      checklistVersion: preview.version,
+      documentDeclarations: intents,
       policyId: this.policyId,
       incidentAt: date.toISOString(),
       location: this.location.trim(),

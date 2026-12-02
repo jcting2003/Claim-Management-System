@@ -18,22 +18,25 @@ import {
   Claim,
   Message,
   Timeline,
-  Attachment,
+  Checklist,
   Page,
   Officer,
 } from "./models";
 import { IconComponent } from "./icon.component";
 import { statusLabel, mayDecide } from "./view-model.mjs";
 import { readPages } from "./pagination.mjs";
+import { ChecklistComponent } from "./checklist.component";
+import { questionDraft } from "./checklist-model.mjs";
 @Component({
   selector: "claim-detail",
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, ChecklistComponent],
   templateUrl: "./claim-detail.component.html",
 })
 export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
   @Input({ required: true }) claimId!: string;
   @Input({ required: true }) actor!: Actor;
+  @Input() requirementId: string | null = null;
   @Input() initialTab = "overview";
   @Output() closed = new EventEmitter<void>();
   @Output() changed = new EventEmitter<void>();
@@ -50,7 +53,8 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
   claim = signal<Claim | null>(null);
   messages = signal<Message[]>([]);
   timeline = signal<Timeline[]>([]);
-  attachments = signal<Attachment[]>([]);
+  checklist = signal<Checklist | null>(null);
+  documentEditing = false;
   notes = signal<Message[]>([]);
   officers = signal<Officer[]>([]);
   busy = signal(false);
@@ -71,7 +75,12 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
     this.dialog.nativeElement.showModal();
     void this.load();
     this.timer = setInterval(() => {
-      if (!document.hidden && !this.busy() && !this.action)
+      if (
+        !document.hidden &&
+        !this.busy() &&
+        !this.action &&
+        !this.documentEditing
+      )
         void this.load(true);
     }, 15000);
   }
@@ -93,7 +102,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
     if (!quiet) this.error.set("");
     try {
       const root = "/claims/" + this.claimId;
-      const [claim, messages, timeline, attachments, notes, officers] =
+      const [claim, messages, timeline, checklist, notes, officers] =
         await Promise.all([
           this.api.get<Claim>(root),
           readPages((page: number) =>
@@ -106,7 +115,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
               root + "/timeline?size=100&page=" + page,
             ),
           ),
-          this.api.get<Page<Attachment>>(root + "/attachments?size=100"),
+          this.api.get<Checklist>(root + "/document-checklist"),
           this.actor.role !== "CLAIMANT"
             ? readPages((page: number) =>
                 this.api.get<Page<Message>>(
@@ -120,7 +129,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
         ]);
       if (!this.alive || sequence !== this.loadSequence) return;
       // A poll that started before the form opened must not replace its reviewed snapshot.
-      if (quiet && this.action) return;
+      if (quiet && (this.action || this.documentEditing)) return;
       const prior = this.claim();
       if (quiet && prior) {
         const known = new Set(this.messages().map((m) => m.id));
@@ -138,7 +147,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
       this.claim.set(claim);
       this.messages.set(messages);
       this.timeline.set(timeline);
-      this.attachments.set(attachments.items);
+      this.checklist.set(checklist);
       this.notes.set(notes ?? []);
       this.officers.set(officers);
       void this.markSeen();
@@ -157,6 +166,8 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
     );
   }
   changeTab(value: string) {
+    if (this.busy()) return;
+    this.documentEditing = false;
     this.tab.set(value);
     this.tabChanged.emit(value);
     void this.markSeen();
@@ -165,16 +176,18 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
     const source =
       this.tab() === "messages" && !this.internal
         ? "MESSAGE"
-        : this.tab() === "overview"
+        : ["overview", "documents"].includes(this.tab())
           ? "ACTIVITY"
           : null;
     if (!source || !this.claim()) return;
     const ids = (
       source === "MESSAGE"
         ? this.messages().filter((m) => m.authorId !== this.actor.id)
-        : this.timeline().filter((t) =>
-            ["REQUEST_INFORMATION", "RESPOND"].includes(t.action),
-          )
+        : this.tab() === "documents"
+          ? (this.checklist()?.events ?? [])
+          : this.timeline().filter((t) =>
+              ["REQUEST_INFORMATION", "RESPOND"].includes(t.action),
+            )
     )
       .map((x) => x.id)
       .filter((id) => !this.readIds.has(source + id));
@@ -298,27 +311,18 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
       this.busy.set(false);
     }
   }
-  async upload(event: Event) {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      this.error.set("Please choose a file smaller than 10 MiB.");
-      input.value = "";
-      return;
-    }
-    this.busy.set(true);
-    this.error.set("");
-    try {
-      await this.api.upload(this.claimId, file);
-      await this.load();
-      this.notice.set("Document uploaded.");
-    } catch (e) {
-      this.error.set((e as Error).message);
-    } finally {
-      this.busy.set(false);
-      input.value = "";
-    }
+  askQuestion(context: { title: string; filename?: string }) {
+    this.message = questionDraft(this.message, context.title, context.filename);
+    this.internal = false;
+    this.changeTab("messages");
+  }
+  outstanding() {
+    return this.checklist()
+      ?.items.filter(
+        (i) => i.required && !["ACCEPTED", "WAIVED"].includes(i.status),
+      )
+      .map((i) => i.title)
+      .join(", ");
   }
   title(action: string) {
     return (

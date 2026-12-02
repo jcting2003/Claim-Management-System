@@ -14,11 +14,13 @@ import { IconComponent } from "./icon.component";
 import { Page } from "./models";
 import { Subscription } from "rxjs";
 import { LatestRequest } from "./latest-request.mjs";
+import { destination } from "./checklist-model.mjs";
 interface ReplyNotification {
   id: string;
   source: string;
   kind: string;
   claimId: string;
+  requirementId?: string;
   reference: string;
   createdAt: string;
 }
@@ -61,7 +63,7 @@ interface ReplyNotification {
           </button>
         </div>
         <p class="notification-caption">
-          New replies are checked every 15 seconds.
+          Claim updates are checked every 15 seconds.
         </p>
         @if (error()) {
           <p class="file-error" role="alert">
@@ -92,10 +94,10 @@ interface ReplyNotification {
               <ui-icon name="check" />
               <h3>
                 {{
-                  loading() ? "Checking for replies…" : "You’re all caught up"
+                  loading() ? "Checking for updates…" : "You’re all caught up"
                 }}
               </h3>
-              <p>Replies from your claimant or claims team will appear here.</p>
+              <p>Messages and document updates will appear here.</p>
             </div>
           }
         </div>
@@ -129,7 +131,11 @@ interface ReplyNotification {
   `,
 })
 export class NotificationsComponent implements OnInit, OnDestroy {
-  @Output() openClaim = new EventEmitter<{ id: string; tab: string }>();
+  @Output() openClaim = new EventEmitter<{
+    id: string;
+    tab: string;
+    requirementId?: string;
+  }>();
   private gate = new LatestRequest();
   private subscription?: Subscription;
   private api = inject(ApiService);
@@ -164,11 +170,21 @@ export class NotificationsComponent implements OnInit, OnDestroy {
     this.popup.set(null);
   }
   label(n: ReplyNotification) {
-    return n.kind === "REQUEST_INFORMATION"
-      ? "More information requested"
-      : n.kind === "RESPOND"
-        ? "New information response"
-        : "New message on your claim";
+    const documents: Record<string, string> = {
+      DOCUMENT_REJECTED: "Document replacement needed",
+      DOCUMENT_ACCEPTED: "Document accepted",
+      DOCUMENT_UPLOADED: "Document ready for review",
+      DOCUMENT_WAIVED: "Document requirement waived",
+      DOCUMENT_WAIVER_CLEARED: "Document waiver cleared",
+    };
+    return (
+      documents[n.kind] ||
+      (n.kind === "REQUEST_INFORMATION"
+        ? "More information requested"
+        : n.kind === "RESPOND"
+          ? "New information response"
+          : "New message on your claim")
+    );
   }
   async refresh(force = false) {
     if (this.loading() && !force) return;
@@ -179,7 +195,8 @@ export class NotificationsComponent implements OnInit, OnDestroy {
       );
       if (!this.alive || !result) return;
       const incoming = result.items.find(
-        (n: ReplyNotification) => !this.seen.has(n.source + n.id) && n.createdAt >= this.newest,
+        (n: ReplyNotification) =>
+          !this.seen.has(n.source + n.id) && n.createdAt >= this.newest,
       );
       if (this.initialized && incoming) this.popup.set(incoming);
       for (const n of result.items) {
@@ -205,17 +222,15 @@ export class NotificationsComponent implements OnInit, OnDestroy {
     if (this.reading()) return;
     this.reading.set(true);
     try {
-      await this.api.send(
-        "/notifications/" + n.source + "/" + n.id + "/read",
-        "POST",
-      );
+      if (!n.kind.startsWith("DOCUMENT_"))
+        await this.api.send(
+          "/notifications/" + n.source + "/" + n.id + "/read",
+          "POST",
+        );
       if (!this.alive) return;
       this.popup.set(null);
       this.expanded.set(false);
-      this.openClaim.emit({
-        id: n.claimId,
-        tab: n.kind === "MESSAGE" ? "messages" : "overview",
-      });
+      this.openClaim.emit(destination(n));
       await this.refresh(true);
     } catch (e) {
       if (this.alive) {

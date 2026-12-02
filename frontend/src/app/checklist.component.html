@@ -1,0 +1,211 @@
+<section aria-label="Document checklist">
+  <h3>Document checklist</h3>
+  <p>
+    {{ list.acceptedCount }} of {{ list.requiredCount }} requirements complete ·
+    Assigned officer: {{ list.pic?.displayName || "Awaiting assignment" }}
+  </p>
+  @if (active) {
+    <p class="documents-hint">
+      Demo guidance. Upload PDF, JPG or PNG files up to 10 MiB each. Each item
+      allows 10 current files. The claim holds up to 100 files, including
+      replacements.
+    </p>
+  }
+  @if (error()) {
+    <div role="alert" class="error-banner">{{ error() }}</div>
+  }
+  @for (item of list.items; track item.id) {
+    <section class="checklist-row" tabindex="-1" [id]="'item-' + item.id">
+      <div class="documents-heading">
+        <h4>{{ item.title }}</h4>
+        <strong>{{ labels[item.status] }}</strong>
+      </div>
+      <p>{{ item.required ? "Required" : "Optional" }} · {{ item.guidance }}</p>
+      @if (item.waiverReason) {
+        <p>Waiver reason: {{ item.waiverReason }}</p>
+      }
+      @if (item.deferred && item.deferReason) {
+        <p>Deferral reason: {{ item.deferReason }}</p>
+      }
+      @for (file of item.files; track file.id) {
+        <div class="checklist-file">
+          <a
+            [href]="
+              '/api/v1/claims/' +
+              list.id +
+              '/attachments/' +
+              file.id +
+              '/content'
+            "
+            target="_blank"
+            rel="noopener"
+            >{{ file.originalName }}</a
+          >
+          · {{ file.current ? labels[file.reviewStatus] : "Superseded" }}
+          @if (file.replacesAttachmentId) {
+            · Replaces {{ filename(item, file.replacesAttachmentId) }}
+          }
+          @if (file.reviewReason) {
+            <p>Review feedback: {{ file.reviewReason }}</p>
+          }
+          @if (!form() && file.current) {
+            <div class="action-buttons">
+              @if (list.canReview && file.reviewStatus !== "ACCEPTED") {
+                <button
+                  class="button secondary"
+                  (click)="start('ACCEPT', item, file)"
+                >
+                  Accept {{ file.originalName }}
+                </button>
+              }
+              @if (list.canReview && file.reviewStatus !== "REJECTED") {
+                <button
+                  class="button secondary"
+                  (click)="start('REJECT', item, file)"
+                >
+                  Reject {{ file.originalName }}
+                </button>
+              }
+              @if (active && file.reviewStatus === "REJECTED") {
+                <label class="field"
+                  >Replace {{ file.originalName
+                  }}<input
+                    type="file"
+                    accept=".pdf,.jpeg,.jpg,.png"
+                    (change)="choose($event, item, file)"
+                /></label>
+                @if (claimant) {
+                  <button
+                    class="text-button"
+                    (click)="
+                      ask.emit({
+                        title: item.title,
+                        filename: file.originalName,
+                      })
+                    "
+                  >
+                    Ask about {{ file.originalName }}
+                  </button>
+                }
+              }
+            </div>
+          }
+        </div>
+      }
+      @if (!form()) {
+        @if (active && currentCount(item) < 10) {
+          <label class="field"
+            >Add file for {{ item.title
+            }}<input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              (change)="choose($event, item)"
+          /></label>
+        }
+        <div class="action-buttons">
+          @if (
+            list.canDefer &&
+            item.required &&
+            !item.waived &&
+            !currentCount(item)
+          ) {
+            <button class="text-button" (click)="start('deferral', item)">
+              {{
+                item.deferred
+                  ? "Clear deferral"
+                  : "Document not ready — I’ll upload it later"
+              }}
+            </button>
+          }
+          @if (list.canReview && item.required) {
+            <button class="text-button" (click)="start('waiver', item)">
+              {{ item.waived ? "Clear waiver" : "Waive requirement" }}
+            </button>
+          }
+          @if (claimant) {
+            <button
+              class="text-button"
+              (click)="ask.emit({ title: item.title })"
+            >
+              Ask about this document
+            </button>
+          }
+        </div>
+      }
+      @if (form(); as f) {
+        @if (f.item.id === item.id) {
+          <form class="action-form" (ngSubmit)="save()">
+            <h4>
+              {{
+                f.action === "waiver"
+                  ? item.waived
+                    ? "Clear waiver"
+                    : "Waive requirement"
+                  : f.action === "deferral"
+                    ? item.deferred
+                      ? "Clear deferral"
+                      : "Defer document"
+                    : (f.action | titlecase)
+              }}
+              {{ f.file?.name || f.target?.originalName }}
+            </h4>
+            @if (f.action !== "upload") {
+              <label class="field"
+                >Reason {{ reasonRequired(f) ? "(required)" : "(optional)"
+                }}<textarea
+                  name="reason"
+                  [(ngModel)]="f.reason"
+                  [required]="reasonRequired(f)"
+                  [disabled]="busy()"
+                  maxlength="2000"
+                ></textarea>
+              </label>
+            }
+            <div class="action-buttons">
+              <button
+                type="button"
+                class="button secondary"
+                (click)="cancel()"
+                [disabled]="busy()"
+              >
+                Cancel
+              </button>
+              @if (stale()) {
+                <button type="button" class="button primary" (click)="reload()">
+                  Refresh checklist
+                </button>
+              } @else {
+                <button
+                  type="submit"
+                  class="button primary"
+                  [disabled]="busy() || (reasonRequired(f) && !f.reason.trim())"
+                >
+                  Confirm {{ f.action | lowercase }}
+                </button>
+              }
+            </div>
+          </form>
+        }
+      }
+      @if (item.reviews.length) {
+        <details>
+          <summary>Review history ({{ item.reviews.length }})</summary>
+          @for (r of item.reviews; track r.id) {
+            <p>
+              {{ filename(item, r.attachmentId) }} ·
+              {{ r.decision === "ACCEPT" ? "Accepted" : "Rejected" }} by
+              {{ r.reviewerName }} · {{ r.createdAt | date: "medium" }}
+              {{ r.reason }}
+            </p>
+          }
+        </details>
+      }
+    </section>
+  }
+  @if (list.events.length) {
+    <h4>Document activity</h4>
+    @for (event of list.events; track event.id) {
+      <p>{{ event.createdAt | date: "medium" }} · {{ event.detail }}</p>
+    }
+  }
+</section>

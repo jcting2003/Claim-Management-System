@@ -47,7 +47,8 @@
         <label class="field"
           >Which policy is this for?<select
             name="policy"
-            [(ngModel)]="policyId"
+            [value]="policyId"
+            (change)="selection($event, true)"
             required
           >
             <option value="" disabled>Select a linked policy</option>
@@ -56,6 +57,19 @@
                 {{ p.claimType === "MOTOR" ? "Motor" : "Property" }} ·
                 {{ p.policyNumber }}
               </option>
+            }
+          </select></label
+        >
+        <label class="field"
+          >Incident category<select
+            [value]="category"
+            (change)="selection($event, false)"
+            [disabled]="!policyId"
+            required
+          >
+            <option value="" disabled>Select incident category</option>
+            @for (option of categories(); track option) {
+              <option [value]="option">{{ option | titlecase }}</option>
             }
           </select></label
         >
@@ -87,30 +101,56 @@
         </label>
       </fieldset>
       <section class="submission-documents" aria-labelledby="documents-title">
-        <div class="documents-heading">
-          <h3 id="documents-title">
-            Supporting documents <span>Optional</span>
-          </h3>
-          <span class="subtle-text">{{ documents().length }} / 10 files</span>
-        </div>
-        <p class="documents-hint">
-          Add photos, reports or receipts to help us understand what happened.
-          You can also add them later.
-        </p>
-        @if (!submittedClaim()) {
-          <label class="upload-zone submission-upload"
-            ><ui-icon name="upload" /><strong>Choose photos or documents</strong
-            ><span id="file-requirements"
-              >PDF, JPG or PNG · up to 10 MiB each · 10 files maximum</span
-            ><input
-              type="file"
-              multiple
-              accept=".pdf,.jpg,.jpeg,.png"
-              aria-label="Add supporting documents"
-              aria-describedby="file-requirements"
-              [disabled]="busy()"
-              (change)="selectFiles($event)"
-          /></label>
+        <h3 id="documents-title">Document checklist</h3>
+        @if (preview(); as template) {
+          <p class="documents-hint">
+            Demo guidance. PDF, JPG or PNG, up to 10 MiB each. Up to 10 files
+            per requirement and 100 files per claim including replacements.
+          </p>
+          @for (row of template.items; track row.code) {
+            <div class="checklist-row">
+              <h4>
+                {{ row.title }}
+                <small>{{ row.required ? "Required" : "Optional" }}</small>
+              </h4>
+              <p>{{ row.guidance }}</p>
+              @if (!submittedClaim()) {
+                <label class="field"
+                  >Choose files for {{ row.title
+                  }}<input
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    [disabled]="busy()"
+                    (change)="selectFiles($event, row.code)"
+                /></label>
+                @if (row.required) {
+                  <label
+                    ><input
+                      type="checkbox"
+                      [name]="'later-' + row.code"
+                      [(ngModel)]="deferred[row.code]"
+                      [disabled]="busy() || hasFiles(row.code)"
+                    />
+                    Document not ready — I’ll upload it later</label
+                  >
+                  @if (deferred[row.code]) {
+                    <label class="field"
+                      >Explanation (optional)<input
+                        [name]="'explain-' + row.code"
+                        [(ngModel)]="explanations[row.code]"
+                        maxlength="2000"
+                        [disabled]="busy()"
+                    /></label>
+                  }
+                }
+              }
+            </div>
+          }
+        } @else if (category) {
+          <button type="button" class="text-button" (click)="loadPreview()">
+            Reload document checklist
+          </button>
         }
         @if (fileError()) {
           <p class="file-error" role="alert">{{ fileError() }}</p>
@@ -124,7 +164,8 @@
               <div class="selected-document-info">
                 <strong>{{ doc.file.name }}</strong
                 ><span
-                  >{{ doc.file.size / 1024 | number: "1.0-1" }} KB ·
+                  >{{ requirementTitle(doc.code) }} ·
+                  {{ doc.file.size / 1024 | number: "1.0-1" }} KB ·
                   {{
                     doc.status === "queued"
                       ? "Ready to upload"
@@ -172,11 +213,11 @@
           (click)="dismiss()"
           [disabled]="busy()"
         >
-          View submitted claim
+          Open claim documents
         </button>
         @if (hasFailedFiles()) {
           <button type="submit" class="button primary" [disabled]="busy()">
-            {{ busy() ? "Uploading…" : "Retry failed uploads" }}
+            {{ busy() ? "Uploading…" : "Retry unfinished updates" }}
           </button>
         }
       } @else {
@@ -190,7 +231,7 @@
         ><button
           class="button primary"
           type="submit"
-          [disabled]="busy() || !policyId"
+          [disabled]="busy() || !preview()"
         >
           {{ busy() ? "Submitting…" : "Submit claim" }}<ui-icon name="arrow" />
         </button>

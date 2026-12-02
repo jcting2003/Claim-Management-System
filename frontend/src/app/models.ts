@@ -98,3 +98,50 @@ export interface Performance {
   decidedCount: number;
   averageDecisionDurationHours: string | null;
 }
+
+export interface Requirement {
+  code: string;
+  title: string;
+  guidance: string;
+  required: boolean;
+}
+export interface ChecklistPreview {
+  version: string;
+  items: Requirement[];
+}
+export interface Evidence extends Attachment {
+  current: boolean;
+  reviewStatus: string;
+  reviewReason: string | null;
+  replacesAttachmentId: string | null;
+}
+export interface ChecklistItem extends Requirement {
+  id: string;
+  status: string;
+  deferred: boolean;
+  deferReason: string | null;
+  waived: boolean;
+  waiverReason: string | null;
+  files: Evidence[];
+  reviews: {
+    id: string;
+    attachmentId: string;
+    decision: string;
+    reason: string | null;
+    reviewerName: string;
+    createdAt: string;
+  }[];
+}
+export interface Checklist {
+  id: string;
+  version: number;
+  legacy: boolean;
+  canReview: boolean;
+  canDefer: boolean;
+  approvalBlocked: boolean;
+  requiredCount: number;
+  acceptedCount: number;
+  pic: { displayName: string } | null;
+  items: ChecklistItem[];
+  events: (Timeline & { requirementId: string; attachmentId: string | null })[];
+}

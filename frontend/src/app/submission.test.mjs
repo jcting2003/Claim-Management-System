@@ -65,24 +65,29 @@ test("retry after partial upload failure retains the claim and successful docume
   assert.deepEqual(stored, ["a.pdf", "b.png"]);
 });
 
-test("an unconfirmed upload is not resent after a lost response", async () => {
-  let uploads = 0;
-  const draft = {
-    claim: null,
-    documents: [{ file: { name: "a.pdf" }, status: "queued", error: "" }],
+test("ambiguous uploads retry the original file, key and requirement", async () => {
+  const entry = {
+    file: { name: "a.pdf" },
+    key: "retry-key",
+    code: "PHOTO",
+    status: "queued",
   };
-  const upload = async () => {
-    uploads++;
-    throw Object.assign(new Error("Connection lost"), { status: 0 });
+  const draft = { claim: null, documents: [entry] };
+  const attempts = [];
+  const upload = async (id, file, metadata) => {
+    attempts.push([id, file, metadata?.key, metadata?.code]);
+    if (attempts.length === 1) throw new Error("Connection lost");
   };
-  await submitWithDocuments(draft, async () => ({ id: "claim-1" }), upload);
-  await submitWithDocuments(
-    draft,
-    async () => assert.fail("Already created"),
-    upload,
+  const create = async () => ({ id: "claim-1" });
+  assert.equal(await submitWithDocuments(draft, create, upload), false);
+  assert.equal(
+    await submitWithDocuments(draft, () => assert.fail(), upload),
+    true,
   );
-  assert.equal(uploads, 1);
-  assert.equal(draft.documents[0].status, "uncertain");
+  assert.deepEqual(
+    attempts,
+    Array(2).fill(["claim-1", entry.file, "retry-key", "PHOTO"]),
+  );
 });
 
 test("claim creation failure never uploads evidence", async () => {
@@ -102,4 +107,37 @@ test("claim creation failure never uploads evidence", async () => {
   );
   assert.equal(draft.claim, null);
   assert.equal(draft.documents[0].status, "queued");
+});
+
+test("sequential uploads carry returned versions and refresh after an ambiguous response", async () => {
+  const { checklistUploader } = await import("./submission.mjs");
+  assert.equal(typeof checklistUploader, "function");
+  let version = 4;
+  const versions = [],
+    keys = [],
+    reads = [];
+  const api = {
+    get: async () => {
+      reads.push(version);
+      return { version, items: [{ id: "item", code: "A" }] };
+    },
+    upload: async (id, file, itemId, v, key) => {
+      versions.push(v);
+      keys.push(key);
+      version++;
+      if (key === "b" && versions.length === 2) throw Error("response lost");
+      return { claimVersion: version };
+    },
+  };
+  const upload = checklistUploader(api);
+  for (const key of ["a", "b", "b", "c"]) {
+    try {
+      await upload("claim", {}, { code: "A", key });
+    } catch (e) {
+      assert.equal(e.message, "response lost");
+    }
+  }
+  assert.deepEqual(versions, [4, 5, 6, 7]);
+  assert.deepEqual(reads, [4, 6]);
+  assert.deepEqual(keys, ["a", "b", "b", "c"]);
 });

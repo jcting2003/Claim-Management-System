@@ -1,5 +1,6 @@
 export function validateDocuments(files) {
-  if (files.length > 10) return "You can add up to 10 files per claim.";
+  if (files.length > 10)
+    return "You can add up to 10 files per document requirement.";
   for (const file of files) {
     if (!/\.(pdf|jpe?g|png)$/i.test(file.name))
       return `${file.name}: choose a PDF, JPG or PNG file.`;
@@ -25,18 +26,36 @@ export async function submitWithDocuments(
     entry.error = "";
     onChange();
     try {
-      await upload(draft.claim.id, entry.file);
+      await upload(draft.claim.id, entry.file, entry);
       entry.status = "uploaded";
     } catch (error) {
-      // Uploads have no idempotency contract: a lost response may still mean success.
-      entry.status =
-        error.status >= 400 && error.status < 500 ? "failed" : "uncertain";
+      entry.status = "failed";
       entry.error =
-        entry.status === "uncertain"
-          ? "Upload not confirmed. Check this claim’s Documents before adding this file again."
-          : error.message || "This file could not be uploaded.";
+        error.message || "Upload could not be confirmed. Retry this file.";
     }
     onChange();
   }
   return draft.documents.every((entry) => entry.status === "uploaded");
+}
+
+export function checklistUploader(api) {
+  let checklist;
+  return async (id, file, entry) => {
+    try {
+      checklist ??= await api.get(`/claims/${id}/document-checklist`);
+      const item = checklist.items.find((i) => i.code === entry.code);
+      if (!item) throw Error("Document requirement unavailable.");
+      const response = await api.upload(
+        id,
+        file,
+        item.id,
+        checklist.version,
+        entry.key,
+      );
+      checklist.version = Math.max(checklist.version, response.claimVersion);
+    } catch (error) {
+      checklist = undefined;
+      throw error;
+    }
+  };
 }

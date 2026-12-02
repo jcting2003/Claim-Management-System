@@ -13,7 +13,7 @@
       <button
         class="icon-button"
         aria-label="Refresh claim"
-        [disabled]="loading() || busy()"
+        [disabled]="loading() || busy() || documentEditing"
         (click)="refresh()"
       >
         <ui-icon name="refresh" /></button
@@ -59,10 +59,21 @@
           [class.active]="tab() === 'documents'"
           (click)="changeTab('documents')"
         >
-          Documents <span>{{ attachments().length }}</span>
+          Documents
         </button>
       </div>
       @if (tab() === "overview") {
+        @if (checklist()?.approvalBlocked) {
+          <section class="request-card">
+            <h3>Outstanding documents</h3>
+            <p>
+              Approval requires acceptance or a waiver for {{ outstanding() }}.
+            </p>
+            <button class="text-button" (click)="changeTab('documents')">
+              View document checklist
+            </button>
+          </section>
+        }
         @if (c.openInformationRequest) {
           <section class="request-card">
             <span class="eyebrow">INFORMATION REQUESTED</span>
@@ -108,7 +119,11 @@
                 </button>
               }
               @if (mayDecide(actor, c)) {
-                <button class="button primary" (click)="begin('approve')">
+                <button
+                  class="button primary"
+                  [disabled]="checklist()?.approvalBlocked"
+                  (click)="begin('approve')"
+                >
                   Approve</button
                 ><button
                   class="button secondary danger"
@@ -325,49 +340,18 @@
         </form>
       }
       @if (tab() === "documents") {
-        @if (evidenceOpen()) {
-          <label class="upload-zone"
-            ><ui-icon name="upload" /><strong>{{
-              busy() ? "Uploading…" : "Add supporting documents"
-            }}</strong
-            ><span>PDF, JPG or PNG · up to 10 MiB each · 10 files maximum</span
-            ><input
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png"
-              [disabled]="busy()"
-              (change)="upload($event)"
-          /></label>
+        @if (checklist(); as list) {
+          <claim-checklist
+            [list]="list"
+            [active]="evidenceOpen()"
+            [claimant]="actor.role === 'CLAIMANT'"
+            [focusId]="requirementId"
+            (editing)="documentEditing = $event"
+            (saving)="busy.set($event)"
+            (changed)="load(); changed.emit()"
+            (ask)="askQuestion($event)"
+          />
         }
-        <div class="document-list">
-          @for (a of attachments(); track a.id) {
-            <a
-              [href]="
-                '/api/v1/claims/' +
-                claimId +
-                '/attachments/' +
-                a.id +
-                '/content'
-              "
-              target="_blank"
-              rel="noopener"
-              class="document-row"
-              ><span class="type-icon"><ui-icon name="file" /></span>
-              <div>
-                <strong>{{ a.originalName }}</strong
-                ><span
-                  >{{ a.bytes / 1024 | number: "1.0-0" }} KB ·
-                  {{ a.createdAt | date: "dd MMM yyyy" }}</span
-                >
-              </div>
-              <ui-icon name="arrow"
-            /></a>
-          } @empty {
-            <div class="empty-state compact">
-              <h3>No documents yet</h3>
-              <p>Photos, reports and supporting evidence will appear here.</p>
-            </div>
-          }
-        </div>
       }
     } @else if (loading()) {
       <div class="empty-state"><p>Loading claim details…</p></div>
