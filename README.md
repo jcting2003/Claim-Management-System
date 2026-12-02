@@ -11,7 +11,23 @@ docker compose --profile demo up -d --build
 docker compose logs -f backend
 ```
 
-Backend: [localhost:18080](http://localhost:18080). API documentation: [Swagger UI](http://localhost:18080/swagger-ui/index.html). Health: [health endpoint](http://localhost:18080/actuator/health). No Angular frontend exists yet.
+Backend: [localhost:18080](http://localhost:18080). API documentation: [Swagger UI](http://localhost:18080/swagger-ui/index.html). Health: [health endpoint](http://localhost:18080/actuator/health).
+
+### Angular preview
+
+With the Docker backend running, use Node 20.19 or newer supported by Angular 21:
+
+```powershell
+cd frontend
+npm ci
+npm start
+```
+
+Open [the claims workspace](http://127.0.0.1:4200). The labelled local demo switcher signs into seeded accounts for each market and role. Start with Thailand to see sample claims. Claimants have linked policies, submission, progress, evidence and conversation. Assigned officers review and decide claims; managers see team workload, qualifications, capacity and reports. The same-origin development proxy forwards requests to port 18080 and preserves session/CSRF protection.
+
+Optionally populate varied fictional Thailand claims with `./scripts/seed-preview.ps1` from the repository root. Stable creation keys prevent duplicate preview claims on reruns; no existing claims are deleted. These are demonstration scenarios, not policy advice.
+
+Run `npm test` and `npm run build` in `frontend` to verify the UI. Open claim panels poll every 15 seconds while the page is visible; action forms retain their reviewed version. Search is explicitly limited to the current page. Conversations and activity load all API pages for this prototype; a paginated history UI is a future scaling improvement.
 
 The first build downloads dependencies and images. Wait for the backend startup message. PostgreSQL listens on localhost:15432 for local tooling; Kafka and the simulator have no host ports. Named volumes preserve database data, evidence, broker state and simulator deduplication records.
 
@@ -71,6 +87,6 @@ Java packages under `backend/src/main/java/com/example/claims` separate identity
 
 ## Limits
 
-This local assessment prototype does not include real payments, automated policy interpretation, appeals, partial payments, email, live chat, production identity integration, antivirus scanning or a frontend. Credentials and single-node infrastructure are for local use only. The full-load performance target in the design has not been benchmarked. The journal records actual verification results.
+This local assessment prototype does not include real payments, automated policy interpretation, appeals, partial payments, email, WebSocket live chat, production identity integration or antivirus scanning. Credentials, the role switcher and single-node infrastructure are for local use only. The full-load performance target in the design has not been benchmarked. The journal records actual verification results.
 
-The API uses SQL projections and dynamic response maps rather than a generated Angular client. Explicit OpenAPI input schemas and the API guide define the frontend boundary. Add typed frontend DTOs against that contract when building Angular.
+The API uses SQL projections and dynamic response maps rather than a generated Angular client. Explicit OpenAPI input schemas and the API guide define the frontend boundary; `frontend/src/app/models.ts` supplies the typed client models.

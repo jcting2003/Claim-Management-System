@@ -1,0 +1,289 @@
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  EventEmitter,
+  Input,
+  Output,
+  ViewChild,
+  OnDestroy,
+  inject,
+  signal,
+} from "@angular/core";
+import { CommonModule } from "@angular/common";
+import { FormsModule } from "@angular/forms";
+import { ApiService } from "./api.service";
+import {
+  Actor,
+  Claim,
+  Message,
+  Timeline,
+  Attachment,
+  Page,
+  Officer,
+} from "./models";
+import { IconComponent } from "./icon.component";
+import { statusLabel, mayDecide } from "./view-model.mjs";
+import { readPages } from "./pagination.mjs";
+@Component({
+  selector: "claim-detail",
+  standalone: true,
+  imports: [CommonModule, FormsModule, IconComponent],
+  templateUrl: "./claim-detail.component.html",
+})
+export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
+  @Input({ required: true }) claimId!: string;
+  @Input({ required: true }) actor!: Actor;
+  @Output() closed = new EventEmitter<void>();
+  @Output() changed = new EventEmitter<void>();
+  @ViewChild("dialog") dialog!: ElementRef<HTMLDialogElement>;
+  private api = inject(ApiService);
+  private timer?: ReturnType<typeof setInterval>;
+  private alive = true;
+  private key = crypto.randomUUID();
+  private lastPayload = "";
+  private loadSequence = 0;
+  private actionVersion = 0;
+  claim = signal<Claim | null>(null);
+  messages = signal<Message[]>([]);
+  timeline = signal<Timeline[]>([]);
+  attachments = signal<Attachment[]>([]);
+  notes = signal<Message[]>([]);
+  officers = signal<Officer[]>([]);
+  busy = signal(false);
+  loading = signal(false);
+  error = signal("");
+  notice = signal("");
+  tab = signal("overview");
+  action = "";
+  text = "";
+  amount = "";
+  officerId = "";
+  message = "";
+  internal = false;
+  statusLabel = statusLabel;
+  mayDecide = mayDecide;
+  ngAfterViewInit() {
+    this.dialog.nativeElement.showModal();
+    void this.load();
+    this.timer = setInterval(() => {
+      if (!document.hidden && !this.busy() && !this.action)
+        void this.load(true);
+    }, 15000);
+  }
+  ngOnDestroy() {
+    this.alive = false;
+    clearInterval(this.timer);
+  }
+  dismiss(event?: Event) {
+    if (this.busy()) {
+      event?.preventDefault();
+      return;
+    }
+    this.closed.emit();
+  }
+  async load(quiet = false) {
+    if (quiet && this.loading()) return;
+    const sequence = ++this.loadSequence;
+    this.loading.set(true);
+    if (!quiet) this.error.set("");
+    try {
+      const root = "/claims/" + this.claimId;
+      const [claim, messages, timeline, attachments, notes, officers] =
+        await Promise.all([
+          this.api.get<Claim>(root),
+          readPages((page: number) =>
+            this.api.get<Page<Message>>(
+              root + "/messages?size=100&page=" + page,
+            ),
+          ),
+          readPages((page: number) =>
+            this.api.get<Page<Timeline>>(
+              root + "/timeline?size=100&page=" + page,
+            ),
+          ),
+          this.api.get<Page<Attachment>>(root + "/attachments?size=100"),
+          this.actor.role !== "CLAIMANT"
+            ? readPages((page: number) =>
+                this.api.get<Page<Message>>(
+                  root + "/internal-notes?size=100&page=" + page,
+                ),
+              )
+            : Promise.resolve(null),
+          this.actor.role === "MANAGER"
+            ? this.api.get<Officer[]>("/teams/me/officers")
+            : Promise.resolve([]),
+        ]);
+      if (!this.alive || sequence !== this.loadSequence) return;
+      // A poll that started before the form opened must not replace its reviewed snapshot.
+      if (quiet && this.action) return;
+      const prior = this.claim();
+      this.claim.set(claim);
+      this.messages.set(messages);
+      this.timeline.set(timeline);
+      this.attachments.set(attachments.items);
+      this.notes.set(notes ?? []);
+      this.officers.set(officers);
+      if (prior && prior.version !== claim.version) this.changed.emit();
+    } catch (e) {
+      if (this.alive && sequence === this.loadSequence)
+        this.error.set((e as Error).message);
+    } finally {
+      if (sequence === this.loadSequence) this.loading.set(false);
+    }
+  }
+  canReview() {
+    const c = this.claim();
+    return (
+      !!c && this.actor.role === "OFFICER" && c.assigneeId === this.actor.id
+    );
+  }
+  refresh() {
+    this.action = "";
+    this.notice.set("");
+    void this.load();
+  }
+  evidenceOpen() {
+    return ["SUBMITTED", "UNDER_REVIEW", "INFORMATION_NEEDED"].includes(
+      this.claim()?.status ?? "",
+    );
+  }
+  begin(action: string) {
+    if (this.busy()) return;
+    this.actionVersion = this.claim()?.version ?? 0;
+    this.action = action;
+    this.text = "";
+    this.amount = this.claim()?.estimatedAmount ?? "";
+    this.error.set("");
+    this.notice.set("");
+  }
+  async act() {
+    const c = this.claim();
+    if (!c || this.busy()) return;
+    const root = "/claims/" + c.id;
+    let path = "",
+      method = "POST",
+      body: unknown = {};
+    switch (this.action) {
+      case "review":
+        path = "/start-review";
+        break;
+      case "approve":
+        path = "/approve";
+        body = { approvedAmount: this.amount, explanation: this.text.trim() };
+        break;
+      case "reject":
+        path = "/reject";
+        body = { reason: this.text.trim() };
+        break;
+      case "request":
+        path = "/information-requests";
+        body = { question: this.text.trim() };
+        break;
+      case "respond":
+        path =
+          "/information-requests/" + c.openInformationRequest?.id + "/response";
+        body = { response: this.text.trim(), attachmentIds: [] };
+        break;
+      case "estimate":
+        path = "/estimate";
+        method = "PUT";
+        body = { amount: this.amount || null, rationale: this.text.trim() };
+        break;
+      case "reassign":
+        path = "/reassign";
+        body = { officerId: this.officerId, reason: this.text.trim() };
+        break;
+      default:
+        return;
+    }
+    const payload = JSON.stringify({ path, body, version: this.actionVersion });
+    if (payload !== this.lastPayload) {
+      this.key = crypto.randomUUID();
+      this.lastPayload = payload;
+    }
+    this.busy.set(true);
+    this.error.set("");
+    try {
+      await this.api.send(
+        root + path,
+        method,
+        body,
+        this.actionVersion,
+        this.key,
+      );
+      this.action = "";
+      this.notice.set("Claim updated successfully.");
+      await this.load();
+      this.changed.emit();
+    } catch (e) {
+      this.error.set((e as Error).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async sendMessage() {
+    if (!this.message.trim() || this.busy()) return;
+    this.busy.set(true);
+    this.error.set("");
+    try {
+      await this.api.send(
+        "/claims/" +
+          this.claimId +
+          (this.internal ? "/internal-notes" : "/messages"),
+        "POST",
+        { body: this.message.trim() },
+      );
+      this.message = "";
+      await this.load();
+      this.notice.set(this.internal ? "Internal note saved." : "Message sent.");
+    } catch (e) {
+      this.error.set((e as Error).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async upload(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      this.error.set("Please choose a file smaller than 10 MiB.");
+      input.value = "";
+      return;
+    }
+    this.busy.set(true);
+    this.error.set("");
+    try {
+      await this.api.upload(this.claimId, file);
+      await this.load();
+      this.notice.set("Document uploaded.");
+    } catch (e) {
+      this.error.set((e as Error).message);
+    } finally {
+      this.busy.set(false);
+      input.value = "";
+    }
+  }
+  title(action: string) {
+    return (
+      (
+        {
+          review: "Start this review",
+          approve: "Approve claim",
+          reject: "Reject claim",
+          request: "Request more information",
+          respond: "Respond to your claims team",
+          estimate: "Update internal estimate",
+          reassign: "Reassign claim",
+        } as Record<string, string>
+      )[action] ?? action
+    );
+  }
+  humanize(value: string) {
+    return value
+      .toLowerCase()
+      .replaceAll("_", " ")
+      .replace(/^./, (s) => s.toUpperCase());
+  }
+}
