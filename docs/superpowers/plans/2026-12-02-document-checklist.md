@@ -1,6 +1,6 @@
 # Document Checklist Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Support deferred evidence, staff document decisions, replacement alerts and a server-enforced claim approval gate.
 **Architecture:** Extend the existing attachments module with requirement snapshots and immutable review history. Reuse claim authorization, locks, versions, shared conversations and notification receipts. Angular displays backend checklist state and never decides evidence sufficiency.
@@ -43,12 +43,12 @@ Notification items add requirementId/attachmentId when applicable; events DOCUME
 **Consumes:** Existing ClaimAccess, Data, Idempotency, audit events, attachment storage and claim transactions.
 **Produces:** Shared interfaces above, database migration and approval gate.
 
-- [ ] Write and run failing integration tests for deferred submission, missing declarations, missing checklist bypass, owner-only preview, upload/review/reject/replace/accept, waiver, blocked approval, version conflict and private notifications.
-- [ ] Implement template loading/snapshots, migration, requirements, reviews, mutation authorization/idempotency and approval gate. Add file/event requirement associations with claim integrity.
-- [ ] Add failure tests for lost-response upload replay, cross-item replacement, current/history limits, stale correction, invalid content, terminal mutation, legacy migration and reassign/qualification access. Include concurrent evidence/approval case using versions/locks.
-- [ ] Update existing integration fixtures to declare new claims and deliberately satisfy requirements when testing unrelated approval flows, preserving meaningful existing assertions.
-- [ ] Run `docker compose --profile test run --rm tests mvn -B test` and `... mvn -B spotless:apply`; run tests again only if semantic fixes require it. Expected: all tests pass, migration runs, formatted code.
-- [ ] Document exact endpoints/examples/errors, commit backend task. Report any interface changes before frontend starts.
+- [x] Write and run failing integration tests for deferred submission, missing declarations, missing checklist bypass, owner-only preview, upload/review/reject/replace/accept, waiver, blocked approval, version conflict and private notifications.
+- [x] Implement template loading/snapshots, migration, requirements, reviews, mutation authorization/idempotency and approval gate. Add file/event requirement associations with claim integrity.
+- [x] Add failure tests for lost-response upload replay, cross-item replacement, current/history limits, stale correction, invalid content, terminal mutation, legacy migration and reassign/qualification access. Include concurrent evidence/approval case using versions/locks.
+- [x] Update existing integration fixtures to declare new claims and deliberately satisfy requirements when testing unrelated approval flows, preserving meaningful existing assertions.
+- [x] Run `docker compose --profile test run --rm tests mvn -B test` and `... mvn -B spotless:apply`; run tests again only if semantic fixes require it. Expected: all tests pass, migration runs, formatted code.
+- [x] Document exact endpoints/examples/errors, commit backend task. Report any interface changes before frontend starts.
 
 ### Task 2: Claimant and officer UI
 
@@ -56,12 +56,12 @@ Notification items add requirementId/attachmentId when applicable; events DOCUME
 **Consumes:** Task 1 shared API interfaces.
 **Produces:** Submission checklist, persistent document workspace, staff decisions/replacements, contextual chat and focused notification navigation.
 
-- [ ] Write failing helper tests for required declaration validation, deferred rows, submission intents, targeted replacement/notification routing and explicit-send contextual messages. Test preservation of upload intent metadata and retry keys across partial failures.
-- [ ] Implement backend preview selection with stale-response protection and confirm/reset when policy/category changes with queued data. Require upload or deferral for each mandatory row. Keep claim creation and failed upload recovery create-once.
-- [ ] Implement document rows with guidance, files, all states, history, reviewer feedback, per-file review forms, reason-required rejection/corrections, waiver/unwaiver, deferral and replacement uploads. Respect terminal/role capabilities from API.
-- [ ] Wire Ask PIC to editable conversation draft; show assigned officer or Awaiting assignment. Never send automatically. Disable approval with an explanation of unresolved required items, retaining backend authority.
-- [ ] Extend alerts to document events, focus requested row, and mark only displayed document alerts read. Restore role/market/screen/open tab behaviour.
-- [ ] Run `npm test` (expected all pass) and `npm run build` (expected production bundle); format changed files with pinned Prettier. Commit frontend task.
+- [x] Write failing helper tests for required declaration validation, deferred rows, submission intents, targeted replacement/notification routing and explicit-send contextual messages. Test preservation of upload intent metadata and retry keys across partial failures.
+- [x] Implement backend preview selection with stale-response protection and confirm/reset when policy/category changes with queued data. Require upload or deferral for each mandatory row. Keep claim creation and failed upload recovery create-once.
+- [x] Implement document rows with guidance, files, all states, history, reviewer feedback, per-file review forms, reason-required rejection/corrections, waiver/unwaiver, deferral and replacement uploads. Respect terminal/role capabilities from API.
+- [x] Wire Ask PIC to editable conversation draft; show assigned officer or Awaiting assignment. Never send automatically. Disable approval with an explanation of unresolved required items, retaining backend authority.
+- [x] Extend alerts to document events, focus requested row, and mark only displayed document alerts read. Restore role/market/screen/open tab behaviour.
+- [x] Run `npm test` (expected all pass) and `npm run build` (expected production bundle); format changed files with pinned Prettier. Commit frontend task.
 
 ### Task 3: End-to-end verification and integration
 
@@ -69,7 +69,7 @@ Notification items add requirementId/attachmentId when applicable; events DOCUME
 **Consumes:** Backend and frontend completed tasks.
 **Produces:** Running local preview, verified feature, actual limitations documented.
 
-- [ ] Rebuild/restart backend locally, retain existing database and evidence volumes. Verify health and Flyway completion.
-- [ ] In browser create a fictional claim with deferred requirements; refresh to see saved checklist; upload evidence; officer rejects with reason; claimant receives alert and reuploads; officer accepts; approval is blocked before completion and available after requirements accepted. Check Ask PIC draft without sending and manager read-only state.
-- [ ] Run final relevant automated checks and produce whole-feature review package from baseline 87d431f. Fresh reviewer checks spec, authorization/concurrency, tests and Review Focus above. Fix important findings with regressions and recheck.
-- [ ] Update journal/README with verification evidence and limitations. Commit; leave worktree local, no push or merge.
+- [x] Rebuild/restart backend locally, retain existing database and evidence volumes. Verify health and Flyway completion.
+- [x] In browser create a fictional claim with deferred requirements; refresh to see saved checklist; upload evidence; officer rejects with reason; claimant receives alert and reuploads; officer accepts; approval is blocked before completion and available after requirements accepted. Check Ask PIC draft without sending and manager read-only state.
+- [x] Run final relevant automated checks and produce whole-feature review package from baseline 87d431f. Fresh reviewer checks spec, authorization/concurrency, tests and Review Focus above. Fix important findings with regressions and recheck.
+- [x] Update journal/README with verification evidence and limitations. Commit; leave worktree local, no push or merge.
