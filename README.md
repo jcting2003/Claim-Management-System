@@ -31,6 +31,10 @@ Run `npm test` and `npm run build` in `frontend` to verify the UI. Open claim pa
 
 Refreshing restores the last demo market, role, screen, filters, list page and open claim/tab in the same browser. Navigation preferences use local storage; unsent form contents and uploaded files are not saved there. Invalid or unavailable browser storage falls back to the default workspace.
 
+New claims use an incident-specific document checklist. Claimants can upload against a requirement or mark it as not ready and supply it later. Assigned qualified officers accept or reject files with feedback; rejected files can be replaced while retaining their history. Required items must be accepted or explicitly waived with a recorded reason before claim approval. Document alerts use the existing unread inbox and 15-second poll. Ask PIC opens an editable message in the claim conversation and does not send it automatically.
+
+Checklist templates are fictional demonstration guidance configured in `backend/src/main/resources/document-templates.json`; they are not verified requirements for all six markets. Each claim keeps its own snapshot. Claims created before this feature retain a legacy checklist without retroactive mandatory requirements. New API clients must provide the checklist version and declarations described in `docs/api.md`.
+
 The first build downloads dependencies and images. Wait for the backend startup message. PostgreSQL listens on localhost:15432 for local tooling; Kafka and the simulator have no host ports. Named volumes preserve database data, evidence, broker state and simulator deduplication records.
 
 ```powershell

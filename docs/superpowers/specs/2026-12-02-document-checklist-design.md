@@ -1,6 +1,6 @@
 # Claimant document checklist and staff review
 
-Status: proposed for user review. This document does not describe implemented functionality.
+Status: approved by the user on 2 December 2026, including the claim approval block until required evidence is accepted. Implementation is tracked in ../plans/2026-12-02-document-checklist.md.
 
 Builder check: an independent reviewer found no important unanswered questions for planning on 2 December 2026.
 
