@@ -10,6 +10,23 @@ final class ResponseSchemas {
   private ResponseSchemas() {}
 
   static void register(Components c) {
+    c.addSchemas(
+        "ReplyNotification",
+        object(
+            fields(
+                "id",
+                uuid(),
+                "source",
+                new StringSchema()._enum(List.of("MESSAGE", "ACTIVITY")),
+                "kind",
+                new StringSchema()._enum(List.of("MESSAGE", "REQUEST_INFORMATION", "RESPOND")),
+                "claimId",
+                uuid(),
+                "reference",
+                str(),
+                "createdAt",
+                date())));
+    c.addSchemas("NotificationPage", page(ref("ReplyNotification")));
     Map<String, Schema> policy =
         fields(
             "id",
@@ -200,6 +217,7 @@ final class ResponseSchemas {
     else if (path.startsWith("/api/v1/claims/")
         && Set.of(PathItem.HttpMethod.POST, PathItem.HttpMethod.PUT).contains(method))
       schema = ref(path.endsWith("/response") ? "ClaimantClaim" : "StaffClaim");
+    else if (path.equals("/api/v1/notifications")) schema = ref("NotificationPage");
     else if (path.equals("/api/v1/policies")) schema = ref("PolicyPage");
     else if (path.startsWith("/api/v1/policies/")) schema = ref("Policy");
     else if (path.endsWith("/performance")) schema = ref("Performance");

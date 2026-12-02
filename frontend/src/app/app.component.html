@@ -88,6 +88,11 @@
         }}</strong>
       </div>
       <div class="topbar-tools">
+        @if (actor() && !switching()) {
+          <claim-notifications
+            (openClaim)="selectedTab = $event.tab; selected.set($event.id)"
+          />
+        }
         <span class="demo-tag">LOCAL DEMO</span
         ><label class="sr-only" for="market">Demo market</label
         ><select
@@ -763,9 +768,10 @@
 }
 @if (selected() && actor()) {
   <claim-detail
+    [initialTab]="selectedTab"
     [claimId]="selected()!"
     [actor]="actor()!"
-    (closed)="selected.set(null)"
+    (closed)="selected.set(null); selectedTab = 'overview'"
     (changed)="updated()"
   />
 }

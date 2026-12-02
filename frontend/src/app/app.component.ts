@@ -15,6 +15,7 @@ import {
 import { IconComponent } from "./icon.component";
 import { ClaimDetailComponent } from "./claim-detail.component";
 import { NewClaimComponent } from "./new-claim.component";
+import { NotificationsComponent } from "./notifications.component";
 import { statusLabel, nextStep, filterClaims } from "./view-model.mjs";
 
 @Component({
@@ -26,10 +27,12 @@ import { statusLabel, nextStep, filterClaims } from "./view-model.mjs";
     IconComponent,
     ClaimDetailComponent,
     NewClaimComponent,
+    NotificationsComponent,
   ],
   templateUrl: "./app.component.html",
 })
 export class AppComponent implements OnInit {
+  selectedTab = "overview";
   private api = inject(ApiService);
   private generation = 0;
   private loadSequence = 0;

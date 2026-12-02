@@ -1,5 +1,6 @@
 import { Injectable } from "@angular/core";
 import { Actor } from "./models";
+import { Subject } from "rxjs";
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -10,6 +11,7 @@ export class ApiError extends Error {
 }
 @Injectable({ providedIn: "root" })
 export class ApiService {
+  readonly notificationsChanged = new Subject<void>();
   private token = "";
   private header = "X-XSRF-TOKEN";
   async refreshCsrf() {

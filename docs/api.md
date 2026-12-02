@@ -50,7 +50,15 @@ Example submission:
 
 All decision actions require the current assignee to be qualified. Managers are not automatically approvers. There is no manual settlement endpoint and no generic status update endpoint. Decisions are final in this prototype. Shared messages remain available after a decision; new evidence does not.
 
-## Team management and reporting
+## Reply notifications
+
+`GET /notifications?page=0&size=20` returns unread replies, newest first, using the standard page envelope. Items contain `id`, `source` (`MESSAGE` or `ACTIVITY`), `kind` (`MESSAGE`, `REQUEST_INFORMATION`, `RESPOND`), `claimId`, `reference` and `createdAt`. Only accessible claims are included: claimant ownership, officer assignment or manager market team. Own messages and internal notes are excluded. Existing unread replies are returned on sign-in too.
+
+`POST /notifications/{source}/{id}/read` marks one accessible reply read and returns 204. Repeating the request is harmless. `POST /notifications/seen` accepts `{"claimId":"<uuid>","source":"MESSAGE","ids":["<displayed message uuid>"]}` to mark up to 100 displayed messages or activities read for an accessible claim. It does not mark later replies that the UI has not loaded. Both require session authentication and CSRF. Read receipts belong to each user and persist across sign-ins.
+
+The UI polls every 15 seconds while visible, shows a red unread badge and a popup for newly received replies, and clears displayed replies when their conversation is opened. Inside an open claim dialog, new replies also produce an inline notice. These are in-app notifications, not OS push or email.
+
+## Team management and reporting routes
 
 Managers use their own market only. Reassignment must preserve qualifications and capacity. Capacity defaults to five active review claims; approved claims no longer count toward it. Qualification cannot be removed while an officer owns active claims of that type.
 

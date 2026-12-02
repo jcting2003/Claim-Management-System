@@ -41,6 +41,141 @@ class BackendIntegrationTest {
   }
 
   @Test
+  void replyNotificationsArePrivateAndReadStateBelongsToEachUser() throws Exception {
+    String id = create(UUID.randomUUID().toString(), "th-MOTOR").get("id").asText();
+    JsonNode message =
+        json.readTree(
+            mvc.perform(
+                    post("/api/v1/claims/" + id + "/messages")
+                        .with(user("th.claimant"))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("{\"body\":\"A question about my claim\"}"))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+    for (String login : List.of("th.claimant", "th.other", "th.property", "hk.manager")) {
+      mvc.perform(get("/api/v1/notifications").with(user(login)))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(0));
+    }
+    mvc.perform(get("/api/v1/notifications").with(user("th.motor")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].claimId").value(id));
+    String read = "/api/v1/notifications/MESSAGE/" + message.get("id").asText() + "/read";
+    mvc.perform(post(read).with(user("hk.manager")).with(csrf())).andExpect(status().isNotFound());
+    mvc.perform(post(read).with(user("th.motor"))).andExpect(status().isForbidden());
+    for (int i = 0; i < 2; i++)
+      mvc.perform(post(read).with(user("th.motor")).with(csrf())).andExpect(status().isNoContent());
+    mvc.perform(get("/api/v1/notifications").with(user("th.motor")))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    mvc.perform(get("/api/v1/notifications").with(user("th.manager")))
+        .andExpect(jsonPath("$.totalElements").value(1));
+    mvc.perform(
+            post("/api/v1/claims/" + id + "/internal-notes")
+                .with(user("th.motor"))
+                .with(csrf())
+                .contentType("application/json")
+                .content("{\"body\":\"Private assessment\"}"))
+        .andExpect(status().isCreated());
+    mvc.perform(get("/api/v1/notifications").with(user("th.claimant")))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    mvc.perform(
+            post("/api/v1/claims/" + id + "/messages")
+                .with(user("th.motor"))
+                .with(csrf())
+                .contentType("application/json")
+                .content("{\"body\":\"We received your question\"}"))
+        .andExpect(status().isCreated());
+    mvc.perform(get("/api/v1/notifications").with(user("th.claimant")))
+        .andExpect(jsonPath("$.totalElements").value(1));
+  }
+
+  @Test
+  void informationRequestsAndResponsesAppearAsNotifications() throws Exception {
+    String id = create(UUID.randomUUID().toString(), "th-MOTOR").get("id").asText();
+    command(id, "start-review", "th.motor", 0, "{}");
+    JsonNode waiting =
+        command(
+            id,
+            "information-requests",
+            "th.motor",
+            1,
+            "{\"question\":\"Please confirm the incident\"}");
+    JsonNode notifications =
+        json.readTree(
+            mvc.perform(get("/api/v1/notifications").with(user("th.claimant")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].kind").value("REQUEST_INFORMATION"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+    String event = notifications.get("items").get(0).get("id").asText();
+    mvc.perform(
+            post("/api/v1/notifications/ACTIVITY/" + event + "/read")
+                .with(user("th.claimant"))
+                .with(csrf()))
+        .andExpect(status().isNoContent());
+    command(
+        id,
+        "information-requests/"
+            + waiting.get("openInformationRequest").get("id").asText()
+            + "/response",
+        "th.claimant",
+        2,
+        "{\"response\":\"Confirmed\",\"attachmentIds\":[]}");
+    mvc.perform(get("/api/v1/notifications").with(user("th.motor")))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].kind").value("RESPOND"));
+    mvc.perform(get("/api/v1/notifications").with(user("th.claimant")))
+        .andExpect(jsonPath("$.totalElements").value(0));
+  }
+
+  @Test
+  void viewingConversationMarksOnlyDisplayedRepliesRead() throws Exception {
+    String claim = create(UUID.randomUUID().toString(), "th-MOTOR").get("id").asText();
+    List<String> ids = new ArrayList<>();
+    for (int i = 0; i < 2; i++)
+      ids.add(
+          json.readTree(
+                  mvc.perform(
+                          post("/api/v1/claims/" + claim + "/messages")
+                              .with(user("th.motor"))
+                              .with(csrf())
+                              .contentType("application/json")
+                              .content("{\"body\":\"Update\"}"))
+                      .andExpect(status().isCreated())
+                      .andReturn()
+                      .getResponse()
+                      .getContentAsString())
+              .get("id")
+              .asText());
+    String body =
+        json.writeValueAsString(
+            Map.of("claimId", claim, "source", "MESSAGE", "ids", List.of(ids.get(0))));
+    mvc.perform(
+            post("/api/v1/notifications/seen")
+                .with(user("th.other"))
+                .with(csrf())
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isNotFound());
+    mvc.perform(
+            post("/api/v1/notifications/seen")
+                .with(user("th.claimant"))
+                .with(csrf())
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isNoContent());
+    mvc.perform(get("/api/v1/notifications").with(user("th.claimant")))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(ids.get(1)));
+  }
+
+  @Test
   void sessionCsrfAndPolicyOwnership() throws Exception {
     mvc.perform(get("/api/v1/policies")).andExpect(status().isUnauthorized());
     mvc.perform(formLogin("/api/v1/auth/login").user("th.claimant").password("DemoPass123!"))

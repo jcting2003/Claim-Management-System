@@ -34,6 +34,7 @@ import { readPages } from "./pagination.mjs";
 export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
   @Input({ required: true }) claimId!: string;
   @Input({ required: true }) actor!: Actor;
+  @Input() initialTab = "overview";
   @Output() closed = new EventEmitter<void>();
   @Output() changed = new EventEmitter<void>();
   @ViewChild("dialog") dialog!: ElementRef<HTMLDialogElement>;
@@ -44,6 +45,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
   private lastPayload = "";
   private loadSequence = 0;
   private actionVersion = 0;
+  private readIds = new Set<string>();
   claim = signal<Claim | null>(null);
   messages = signal<Message[]>([]);
   timeline = signal<Timeline[]>([]);
@@ -64,6 +66,7 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
   statusLabel = statusLabel;
   mayDecide = mayDecide;
   ngAfterViewInit() {
+    this.tab.set(this.initialTab);
     this.dialog.nativeElement.showModal();
     void this.load();
     this.timer = setInterval(() => {
@@ -118,12 +121,26 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
       // A poll that started before the form opened must not replace its reviewed snapshot.
       if (quiet && this.action) return;
       const prior = this.claim();
+      if (quiet && prior) {
+        const known = new Set(this.messages().map((m) => m.id));
+        if (
+          messages.some(
+            (m: Message) => !known.has(m.id) && m.authorId !== this.actor.id,
+          )
+        )
+          this.notice.set("New reply received. Open Conversation to read it.");
+        else if (
+          prior.openInformationRequest?.id !== claim.openInformationRequest?.id
+        )
+          this.notice.set("There is a new update to the information request.");
+      }
       this.claim.set(claim);
       this.messages.set(messages);
       this.timeline.set(timeline);
       this.attachments.set(attachments.items);
       this.notes.set(notes ?? []);
       this.officers.set(officers);
+      void this.markSeen();
       if (prior && prior.version !== claim.version) this.changed.emit();
     } catch (e) {
       if (this.alive && sequence === this.loadSequence)
@@ -137,6 +154,42 @@ export class ClaimDetailComponent implements AfterViewInit, OnDestroy {
     return (
       !!c && this.actor.role === "OFFICER" && c.assigneeId === this.actor.id
     );
+  }
+  changeTab(value: string) {
+    this.tab.set(value);
+    void this.markSeen();
+  }
+  async markSeen() {
+    const source =
+      this.tab() === "messages" && !this.internal
+        ? "MESSAGE"
+        : this.tab() === "overview"
+          ? "ACTIVITY"
+          : null;
+    if (!source || !this.claim()) return;
+    const ids = (
+      source === "MESSAGE"
+        ? this.messages().filter((m) => m.authorId !== this.actor.id)
+        : this.timeline().filter((t) =>
+            ["REQUEST_INFORMATION", "RESPOND"].includes(t.action),
+          )
+    )
+      .map((x) => x.id)
+      .filter((id) => !this.readIds.has(source + id));
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const batch = ids.slice(offset, offset + 100);
+      batch.forEach((id) => this.readIds.add(source + id));
+      try {
+        await this.api.send("/notifications/seen", "POST", {
+          claimId: this.claimId,
+          source,
+          ids: batch,
+        });
+        if (this.alive) this.api.notificationsChanged.next();
+      } catch {
+        batch.forEach((id) => this.readIds.delete(source + id));
+      }
+    }
   }
   refresh() {
     this.action = "";

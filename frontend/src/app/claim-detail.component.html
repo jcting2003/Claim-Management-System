@@ -47,17 +47,17 @@
       <div class="detail-tabs" role="group" aria-label="Claim sections">
         <button
           [class.active]="tab() === 'overview'"
-          (click)="tab.set('overview')"
+          (click)="changeTab('overview')"
         >
           Overview</button
         ><button
           [class.active]="tab() === 'messages'"
-          (click)="tab.set('messages')"
+          (click)="changeTab('messages')"
         >
           Conversation <span>{{ messages().length }}</span></button
         ><button
           [class.active]="tab() === 'documents'"
-          (click)="tab.set('documents')"
+          (click)="changeTab('documents')"
         >
           Documents <span>{{ attachments().length }}</span>
         </button>
