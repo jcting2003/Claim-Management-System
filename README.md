@@ -2,6 +2,8 @@
 
 A local, backend-first claims platform built with Java 21, Spring Boot, PostgreSQL and Kafka. One modular application handles policies, assignment, review, messaging, evidence, decisions and reporting. An isolated payment simulator stands in for another department.
 
+For the assessment walkthrough and requirement mapping, see the [submission guide](docs/submission-guide.md).
+
 ## Run locally
 
 Start Docker Desktop with Linux containers. Java and Maven do not need to be installed on the host.
@@ -23,7 +25,7 @@ npm ci
 npm start
 ```
 
-Open [the claims workspace](http://127.0.0.1:4200). The labelled local demo switcher selects seeded accounts for each market and role. Start with Thailand to see sample claims. Claimants have linked policies, submission, progress, evidence and conversation. Assigned officers review and decide claims; managers see team workload, qualifications, capacity and reports. The same-origin development proxy forwards requests to port 18080 and preserves session/CSRF protection.
+Open [the claims workspace](http://127.0.0.1:4200). The labelled local demo switcher selects seeded accounts for each market and role. Start with Thailand; use the optional seed script below if you want sample claims. Claimants have linked policies, submission, progress, evidence and conversation. Assigned officers review and decide claims; managers see team workload, qualifications, capacity and reports. The same-origin development proxy forwards requests to port 18080 and preserves session/CSRF protection.
 
 Optionally populate varied fictional Thailand claims with `./scripts/seed-preview.ps1` from the repository root. Stable creation keys prevent duplicate preview claims on reruns; no existing claims are deleted. These are demonstration scenarios, not policy advice.
 
@@ -81,7 +83,7 @@ Replace `th` with `hk`, `id`, `nz`, `kr`, or `tw` for other markets. Demo polici
 
 ## Documentation
 
-- [API guide](docs/api.md): authentication, endpoints, payloads, errors and permissions.
+- [API guide](docs/api.md): demo account selection, endpoints, payloads, errors and permissions.
 - [Payment events](docs/events.md): schemas and recovery behaviour.
 - [Design](docs/superpowers/specs/2026-12-02-claims-platform-design.md).
 - [Implementation plan](docs/superpowers/plans/2026-12-02-backend.md).
