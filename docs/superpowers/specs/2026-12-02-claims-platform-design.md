@@ -34,7 +34,7 @@ These are implementation defaults proposed by the designer, rather than addition
 | Training administration | Manager can update qualifications in their own team; log the change; no learning management workflow |
 | Qualification removal | Refuse removal while the officer owns active review claims of that type; require reassignment first |
 | Account setup | Seeded users and teams; no registration, policy purchase, account management, or password recovery screens |
-| Authentication | Spring Security login against seeded users with hashed passwords, server session cookie, CSRF protection for writes |
+| Authentication | Password-free local demo account selection, server session cookie, CSRF protection for writes; role and ownership checks retained |
 | Attachments | JPEG, PNG, and PDF; maximum 10 MiB each and 10 per claim; local private Docker volume |
 | Messages | Plain text; maximum 5,000 characters; no edit/delete in the prototype |
 | Updates | REST refresh first; future UI polls an open nonterminal claim every 15 seconds and pauses when hidden |
@@ -141,7 +141,7 @@ Use UUID identifiers internally, a separate human-readable unique claim referenc
 | --- | --- |
 | market | code, display_name, default_currency, time_zone |
 | team | id, unique market_code, name; also the assignment lock row |
-| app_user | id, role, display_name, login, password_hash, active; staff team_id |
+| app_user | id, role, display_name, account_code, active; staff team_id |
 | officer_profile | user_id, primary_specialism, capacity, last_assigned_at |
 | officer_capability | officer_id, claim_type, readiness; unique officer and type; QUALIFIED or IN_TRAINING |
 | policy | id, policy_number, claimant_id, market_code, type, currency, coverage_start, coverage_end, insured_asset, coverage_summary |
@@ -170,16 +170,15 @@ All application routes use `/api/v1`. Publish an OpenAPI contract with operation
 - Claim detail and mutation responses contain version and allowedActions. These help the UI but never replace server-side checks.
 - Updates to a claim require an If-Match header using its current version. Missing headers return 428; stale versions return 412. Comments and uploads are append operations and do not require the lifecycle version.
 - POST claim creation, decision, and information-response commands require Idempotency-Key. Repeating the same actor, operation, key and payload returns the original result; a different payload returns 409. Keep records for the demo lifetime.
-- Use 201 with Location for creation, 200 for successful commands returning updated state, and 204 for logout. Return 400 for malformed inputs, 401 unauthenticated, 403 forbidden actions, 404 absent/inaccessible resources, 409 business state conflict, 413 excessive upload, 415 unsupported type, and 422 field/business validation.
+- Use 201 with Location for creation, 200 for successful commands returning updated state, and 204 for commands with no response body. Return 400 for malformed inputs, 401 unauthenticated, 403 forbidden actions, 404 absent/inaccessible resources, 409 business state conflict, 413 excessive upload, 415 unsupported type, and 422 field/business validation.
 - Errors use application/problem+json with type, title, status, detail, instance, code, fieldErrors, and traceId. Do not expose stack traces.
 
 ### Endpoints
 
 | Method and route | Actor | Purpose and important input |
 | --- | --- | --- |
-| GET /auth/csrf | Public local client | Obtain a CSRF token for login and later writes |
-| POST /auth/login | User | Login with seeded credentials; establishes server session |
-| POST /auth/logout | User | End the session |
+| GET /auth/csrf | Public local client | Obtain a CSRF token for account selection and later writes |
+| POST /demo/session | Local demo client | Select accountCode; replaces the session; refresh the CSRF token afterwards |
 | GET /me | User | Role, display name, and staff team context |
 | GET /policies | Claimant | Own policies only |
 | GET /policies/{id} | Claimant | Own policy and insured asset summary |
@@ -206,7 +205,7 @@ All application routes use `/api/v1`. Publish an OpenAPI contract with operation
 | GET /teams/me/performance | Officer or manager | Team decision counts and average submission-to-decision duration for a selected period |
 | GET /teams/me/exposure | Team manager | Estimated and approved unpaid amounts by currency, unestimated count |
 
-Policy detail for assigned staff is included in the authorised claim response, not granted through the claimant policy listing. The API has no user-facing settle endpoint: settlement is driven by the payment consumer. Login encoding and CSRF handling must be documented with actual executable examples when implemented.
+Policy detail for assigned staff is included in the authorised claim response, not granted through the claimant policy listing. The API has no user-facing settle endpoint: settlement is driven by the payment consumer. Demo selection and CSRF handling must be documented with actual executable examples when implemented.
 
 Performance reporting accepts `from` inclusive and `to` exclusive UTC instants, defaulting to the previous 30 days and capped at 366 days. Return approvedCount, rejectedCount, decidedCount, and averageDecisionDurationHours for claims whose decided_at falls within the period. Duration is submission to decision, including time waiting for information; it is not officer working time. Count an approved claim even if it has since settled. Return a null average when no decisions exist. The first version reports team aggregates only, with no staff ranking or service-level target. This is a proposed minimal interpretation of the brief's performance requirement.
 

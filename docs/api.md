@@ -2,11 +2,11 @@
 
 Base URL for Docker: `http://localhost:18080/api/v1`. Interactive documentation: `/swagger-ui/index.html`; machine-readable contract: `/v3/api-docs`. This document describes the intended implemented backend contract; verification results and outstanding limits are in the README and journal.
 
-## Authentication
+## Local demo account selection
 
-Use `GET /auth/csrf` to establish a cookie jar and obtain `token` and `headerName`. POST form-encoded `username` and `password` to `/auth/login` with that CSRF header and cookie jar. On success, fetch `/auth/csrf` again because login rotates the session token. Preserve cookies and send the new CSRF header on all writes, including uploads and logout. No caller-supplied role or user ID is trusted.
+Use GET /auth/csrf with a cookie jar to obtain token and headerName. POST JSON {"accountCode":"th.claimant"} to /demo/session with that CSRF header and cookies. Fetch /auth/csrf again after selection: the session and CSRF token are rotated. Preserve cookies and send the refreshed CSRF header on all writes, including uploads. Roles and access scope are resolved from the seeded server record, not request fields.
 
-Local-only demo password is `DemoPass123!`. Logins use market prefixes `hk`, `id`, `nz`, `kr`, `tw`, `th`, followed by `.claimant`, `.other`, `.motor`, `.property`, `.trainee`, or `.manager`. For example, `th.claimant` has motor and property policies. `.other` is an account without policies used to test isolation. Trainees cannot own live claims. Both seeded specialists are qualified for both types, with different primary specialisms.
+This endpoint exists only under the local profile. It is an explicit demo account selector, not production identity verification. Account codes use market prefixes hk, id, nz, kr, tw, th followed by .claimant, .other, .motor, .property, .trainee or .manager. For example, th.claimant has motor and property policies. The .other account has none and is used to test isolation. Trainees cannot own live claims. Both seeded specialists are qualified for both types, with different primary specialisms.
 
 ## Request conventions
 
@@ -75,9 +75,9 @@ All decision actions require the current assignee to be qualified. Managers are 
 
 ## Reply notifications
 
-`GET /notifications?page=0&size=20` returns unread replies, newest first, using the standard page envelope. Items contain `id`, `source` (`MESSAGE` or `ACTIVITY`), `kind` (`MESSAGE`, `REQUEST_INFORMATION`, `RESPOND`), `claimId`, `reference` and `createdAt`. Only accessible claims are included: claimant ownership, officer assignment or manager market team. Own messages and internal notes are excluded. Existing unread replies are returned on sign-in too.
+`GET /notifications?page=0&size=20` returns unread replies, newest first, using the standard page envelope. Items contain `id`, `source` (`MESSAGE` or `ACTIVITY`), `kind` (`MESSAGE`, `REQUEST_INFORMATION`, `RESPOND`), `claimId`, `reference` and `createdAt`. Only accessible claims are included: claimant ownership, officer assignment or manager market team. Own messages and internal notes are excluded. Existing unread replies are returned when selecting an account too.
 
-`POST /notifications/{source}/{id}/read` marks one accessible reply read and returns 204. Repeating the request is harmless. `POST /notifications/seen` accepts `{"claimId":"<uuid>","source":"MESSAGE","ids":["<displayed message uuid>"]}` to mark up to 100 displayed messages or activities read for an accessible claim. It does not mark later replies that the UI has not loaded. Both require session authentication and CSRF. Read receipts belong to each user and persist across sign-ins.
+`POST /notifications/{source}/{id}/read` marks one accessible reply read and returns 204. Repeating the request is harmless. `POST /notifications/seen` accepts `{"claimId":"<uuid>","source":"MESSAGE","ids":["<displayed message uuid>"]}` to mark up to 100 displayed messages or activities read for an accessible claim. It does not mark later replies that the UI has not loaded. Both require a selected-account session and CSRF. Read receipts belong to each user and persist across account selections.
 
 The UI polls every 15 seconds while visible, shows a red unread badge and a popup for newly received replies, and clears displayed replies when their conversation is opened. Inside an open claim dialog, new replies also produce an inline notice. These are in-app notifications, not OS push or email.
 
@@ -99,7 +99,7 @@ Performance counts approved and rejected decisions by decidedAt, including appro
 
 ## Errors
 
-Errors use problem JSON with a machine-readable `code`. 401 means sign in; 403 means the action or CSRF token is not permitted; 404 covers missing and inaccessible resources; 409 means a workflow or idempotency conflict; 412 means stale If-Match; 428 means missing If-Match; 413 means too large; 415 means unsupported file type; 422 means invalid request data.
+Errors use problem JSON with a machine-readable `code`. 401 means select a demo account; 403 means the action or CSRF token is not permitted; 404 covers missing and inaccessible resources; 409 means a workflow or idempotency conflict; 412 means stale If-Match; 428 means missing If-Match; 413 means too large; 415 means unsupported file type; 422 means invalid request data.
 
 Never silently retry a stale decision with a new version: refresh the claim and let the officer review the changes. Payment errors remain internal; they do not turn an approved claim into a rejected one.
 

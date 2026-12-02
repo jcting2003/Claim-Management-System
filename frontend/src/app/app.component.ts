@@ -203,7 +203,7 @@ export class AppComponent implements OnInit {
     this.exposures.set([]);
     this.performance.set(null);
     try {
-      const actor = await this.api.login(`${this.market()}.${this.demoRole()}`);
+      const actor = await this.api.selectDemoAccount(`${this.market()}.${this.demoRole()}`);
       if (generation !== this.generation) return;
       this.actor.set(actor);
       this.assignment.set(actor.role === "OFFICER" ? "mine" : "");

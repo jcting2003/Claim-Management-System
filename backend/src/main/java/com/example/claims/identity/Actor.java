@@ -28,10 +28,11 @@ public record Actor(UUID id, String role, UUID teamId) {
 
     public Actor get() {
       var a = SecurityContextHolder.getContext().getAuthentication();
-      if (a == null) throw new ApiException(401, "UNAUTHENTICATED", "Please sign in.");
+      if (a == null) throw new ApiException(401, "UNAUTHENTICATED", "Select a demo account.");
       var row =
           data.one(
-              "select id,role,team_id from app_user where login=? and active=true", a.getName());
+              "select id,role,team_id from app_user where account_code=? and active=true",
+              a.getName());
       return new Actor((UUID) row.get("id"), (String) row.get("role"), (UUID) row.get("team_id"));
     }
   }

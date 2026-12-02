@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 function Connect-PreviewUser([string]$Username) {
     $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
     $csrf = Invoke-RestMethod "$BaseUrl/api/v1/auth/csrf" -WebSession $session
-    $null = Invoke-RestMethod "$BaseUrl/api/v1/auth/login" -Method Post -WebSession $session -Headers @{ $csrf.headerName = $csrf.token } -ContentType 'application/x-www-form-urlencoded' -Body @{ username = $Username; password = 'DemoPass123!' }
+    $null = Invoke-RestMethod "$BaseUrl/api/v1/demo/session" -Method Post -WebSession $session -Headers @{ $csrf.headerName = $csrf.token } -ContentType 'application/json' -Body (@{ accountCode = $Username } | ConvertTo-Json)
     $csrf = Invoke-RestMethod "$BaseUrl/api/v1/auth/csrf" -WebSession $session
     return @{ Session = $session; Headers = @{ $csrf.headerName = $csrf.token } }
 }

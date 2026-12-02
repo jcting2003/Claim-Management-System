@@ -20,7 +20,7 @@ public class ApiDocumentation {
               .title("Claims Management API")
               .version("1.0")
               .description(
-                  "Local claims prototype. Session login and CSRF are required. All resources enforce ownership and market scope. See docs/api.md for the walkthrough and docs/events.md for Kafka contracts."));
+                  "Local claims prototype. A selected demo account session and CSRF are required. All resources enforce ownership and market scope. See docs/api.md for the walkthrough and docs/events.md for Kafka contracts."));
       var components = api.getComponents();
       if (components == null) {
         components = new Components();
@@ -189,7 +189,8 @@ public class ApiDocumentation {
                                       .name("X-XSRF-TOKEN")
                                       .in("header")
                                       .required(true)
-                                      .description("Token from GET /api/v1/auth/csrf after login")
+                                      .description(
+                                          "Token from GET /api/v1/auth/csrf after account selection")
                                       .schema(new StringSchema()));
                             if (operation.getParameters() != null)
                               operation
@@ -221,45 +222,6 @@ public class ApiDocumentation {
                                                                   .$ref(
                                                                       "#/components/schemas/Problem")))));
                           }));
-      var loginSchema =
-          object(
-              Map.of(
-                  "username",
-                  new StringSchema().example("th.claimant"),
-                  "password",
-                  new StringSchema().format("password")),
-              List.of("username", "password"));
-      api.getPaths()
-          .addPathItem(
-              "/api/v1/auth/login",
-              new PathItem()
-                  .post(
-                      new Operation()
-                          .operationId("login")
-                          .summary("Sign in with a seeded local account")
-                          .description(
-                              "Get a CSRF token first, retain cookies, submit form data, then fetch a fresh token after login.")
-                          .addParametersItem(
-                              new Parameter()
-                                  .name("X-XSRF-TOKEN")
-                                  .in("header")
-                                  .required(true)
-                                  .schema(new StringSchema()))
-                          .requestBody(
-                              new RequestBody()
-                                  .required(true)
-                                  .content(
-                                      new Content()
-                                          .addMediaType(
-                                              "application/x-www-form-urlencoded",
-                                              new MediaType().schema(loginSchema))))
-                          .responses(
-                              new ApiResponses()
-                                  .addApiResponse(
-                                      "200", new ApiResponse().description("Session established"))
-                                  .addApiResponse(
-                                      "401",
-                                      new ApiResponse().description("Invalid credentials")))));
     };
   }
 

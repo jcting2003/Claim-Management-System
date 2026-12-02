@@ -23,7 +23,7 @@ npm ci
 npm start
 ```
 
-Open [the claims workspace](http://127.0.0.1:4200). The labelled local demo switcher signs into seeded accounts for each market and role. Start with Thailand to see sample claims. Claimants have linked policies, submission, progress, evidence and conversation. Assigned officers review and decide claims; managers see team workload, qualifications, capacity and reports. The same-origin development proxy forwards requests to port 18080 and preserves session/CSRF protection.
+Open [the claims workspace](http://127.0.0.1:4200). The labelled local demo switcher selects seeded accounts for each market and role. Start with Thailand to see sample claims. Claimants have linked policies, submission, progress, evidence and conversation. Assigned officers review and decide claims; managers see team workload, qualifications, capacity and reports. The same-origin development proxy forwards requests to port 18080 and preserves session/CSRF protection.
 
 Optionally populate varied fictional Thailand claims with `./scripts/seed-preview.ps1` from the repository root. Stable creation keys prevent duplicate preview claims on reruns; no existing claims are deleted. These are demonstration scenarios, not policy advice.
 
@@ -55,9 +55,9 @@ Do not add `-v` to a normal shutdown; it deletes persistent data. Stop the simul
 
 ## Demo accounts
 
-Local demo password: `DemoPass123!`. Fictional accounts are seeded only under the `local` profile.
+Select a fictional demo account using the market and role switcher. No password is required. Selection is available only under the `local` profile; server-side role, ownership and market checks still apply.
 
-| Login | Role |
+| Demo account | Role |
 | --- | --- |
 | th.claimant | Own motor and property policies |
 | th.other | Another claimant for access-isolation checks |
@@ -77,7 +77,7 @@ Replace `th` with `hk`, `id`, `nz`, `kr`, or `tw` for other markets. Demo polici
 - Approval and the payment outbox share a transaction. Payment confirmations are verified and deduplicated before settlement.
 - Authorised evidence downloads; JPEG, PNG and PDF uploads, maximum 10 MiB each and 10 files per claim.
 - Exposure reports separate currencies and identify unestimated claims.
-- Session authentication and CSRF protect writes. Claim changes require If-Match; retriable commands use Idempotency-Key.
+- Selected-account sessions and CSRF protect writes. Claim changes require If-Match; retriable commands use Idempotency-Key.
 
 ## Documentation
 
@@ -93,6 +93,6 @@ Java packages under `backend/src/main/java/com/example/claims` separate identity
 
 ## Limits
 
-This local assessment prototype does not include real payments, automated policy interpretation, appeals, partial payments, email, WebSocket live chat, production identity integration or antivirus scanning. Credentials, the role switcher and single-node infrastructure are for local use only. The full-load performance target in the design has not been benchmarked. The journal records actual verification results.
+This local assessment prototype does not include real payments, automated policy interpretation, appeals, partial payments, email, WebSocket live chat, production identity integration or antivirus scanning. The account switcher and single-node infrastructure are for local use only. Anyone with access to this local demo can select a seeded account; this is not production identity verification. The full-load performance target in the design has not been benchmarked. The journal records actual verification results.
 
 The API uses SQL projections and dynamic response maps rather than a generated Angular client. Explicit OpenAPI input schemas and the API guide define the frontend boundary; `frontend/src/app/models.ts` supplies the typed client models.

@@ -334,8 +334,13 @@ class DocumentChecklistIntegrationTest {
             .load();
     try {
       v5.migrate();
-      for (String table : List.of("market", "team", "app_user", "policy"))
+      for (String table : List.of("market", "team"))
         db.execute("insert into " + schema + "." + table + " select * from tests." + table);
+      db.execute(
+          "insert into "
+              + schema
+              + ".app_user select id,account_code,'obsolete',display_name,role,team_id,active from tests.app_user");
+      db.execute("insert into " + schema + ".policy select * from tests.policy");
       var c = create();
       String id = c.get("id").asText();
       UUID cid = UUID.fromString(id), fid = UUID.randomUUID();

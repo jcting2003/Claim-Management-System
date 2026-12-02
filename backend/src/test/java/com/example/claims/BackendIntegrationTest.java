@@ -1,7 +1,6 @@
 package com.example.claims;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -178,7 +177,11 @@ class BackendIntegrationTest {
   @Test
   void sessionCsrfAndPolicyOwnership() throws Exception {
     mvc.perform(get("/api/v1/policies")).andExpect(status().isUnauthorized());
-    mvc.perform(formLogin("/api/v1/auth/login").user("th.claimant").password("DemoPass123!"))
+    mvc.perform(
+            post("/api/v1/demo/session")
+                .with(csrf())
+                .contentType("application/json")
+                .content("{\"accountCode\":\"th.claimant\"}"))
         .andExpect(status().isOk());
     mvc.perform(get("/api/v1/policies").with(user("th.claimant")))
         .andExpect(status().isOk())

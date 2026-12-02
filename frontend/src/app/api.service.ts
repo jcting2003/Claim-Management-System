@@ -21,25 +21,11 @@ export class ApiService {
     this.token = csrf.token;
     this.header = csrf.headerName;
   }
-  async login(username: string): Promise<Actor> {
+  async selectDemoAccount(accountCode: string): Promise<Actor> {
     await this.refreshCsrf();
-    try {
-      await this.send("/auth/logout", "POST");
-    } catch (error) {
-      if (!(error instanceof ApiError) || ![401, 403].includes(error.status))
-        throw error;
-    }
+    const actor = await this.send<Actor>("/demo/session", "POST", { accountCode });
     await this.refreshCsrf();
-    await this.request("/auth/login", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        [this.header]: this.token,
-      },
-      body: new URLSearchParams({ username, password: "DemoPass123!" }),
-    });
-    await this.refreshCsrf();
-    return this.get<Actor>("/me");
+    return actor;
   }
   get<T>(path: string): Promise<T> {
     return this.request<T>(path);

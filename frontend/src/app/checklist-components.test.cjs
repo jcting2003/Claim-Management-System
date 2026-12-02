@@ -154,3 +154,22 @@ test("an open approval sends its reviewed version and keeps the server conflict 
   assert.equal(view.action, "approve");
   assert.equal(view.error(), "Claim changed. Reload.");
 });
+
+test("demo selection uses account code and refreshes CSRF without passwords", async () => {
+  const original = global.fetch;
+  const calls = [];
+  const actor = {id: "demo-user", role: "CLAIMANT", teamId: null};
+  global.fetch = async (url, options) => {
+    calls.push({url, options});
+    return {ok: true, status: 200, json: async () => url.endsWith("/csrf") ? {token: "token-"+calls.length, headerName: "X-XSRF-TOKEN"} : actor};
+  };
+  try {
+    const api = new ApiService();
+    assert.deepEqual(await api.selectDemoAccount("th.claimant"), actor);
+    assert.deepEqual(calls.map(c=>c.url), ["/api/v1/auth/csrf", "/api/v1/demo/session", "/api/v1/auth/csrf"]);
+    assert.deepEqual(JSON.parse(calls[1].options.body), {accountCode: "th.claimant"});
+    assert.equal(calls[1].options.headers["X-XSRF-TOKEN"], "token-1");
+    await api.send("/claims", "POST", {});
+    assert.equal(calls[3].options.headers["X-XSRF-TOKEN"], "token-3");
+  } finally { global.fetch = original; }
+});

@@ -1,46 +1,44 @@
 package com.example.claims.identity;
 
-import com.example.claims.common.Data;
 import org.springframework.context.annotation.*;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.userdetails.*;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.csrf.*;
 
 @Configuration
 public class SecurityConfig {
   @Bean
-  PasswordEncoder passwordEncoder() {
-    return new BCryptPasswordEncoder();
+  HttpSessionSecurityContextRepository sessionContexts() {
+    return new HttpSessionSecurityContextRepository();
   }
 
   @Bean
-  UserDetailsService users(Data data) {
-    return login -> {
-      var rows =
-          data.db.queryForList("select * from app_user where login=? and active=true", login);
-      if (rows.isEmpty()) throw new UsernameNotFoundException("Unknown user");
-      var r = rows.getFirst();
-      return User.withUsername(login)
-          .password((String) r.get("password_hash"))
-          .roles((String) r.get("role"))
-          .build();
-    };
+  CookieCsrfTokenRepository csrfTokens() {
+    return CookieCsrfTokenRepository.withHttpOnlyFalse();
   }
 
   @Bean
-  SecurityFilterChain security(HttpSecurity http) throws Exception {
+  SecurityFilterChain security(
+      HttpSecurity http,
+      HttpSessionSecurityContextRepository contexts,
+      CookieCsrfTokenRepository tokens)
+      throws Exception {
     return http.csrf(
             c ->
-                c.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                c.csrfTokenRepository(tokens)
                     .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+        .securityContext(c -> c.securityContextRepository(contexts))
+        .requestCache(AbstractHttpConfigurer::disable)
+        .formLogin(AbstractHttpConfigurer::disable)
+        .httpBasic(AbstractHttpConfigurer::disable)
+        .logout(AbstractHttpConfigurer::disable)
         .authorizeHttpRequests(
             a ->
                 a.requestMatchers(
                         "/api/v1/auth/csrf",
-                        "/api/v1/auth/login",
+                        "/api/v1/demo/session",
                         "/actuator/health",
                         "/v3/api-docs/**",
                         "/swagger-ui/**",
@@ -48,22 +46,9 @@ public class SecurityConfig {
                     .permitAll()
                     .anyRequest()
                     .authenticated())
-        .formLogin(
-            f ->
-                f.loginProcessingUrl("/api/v1/auth/login")
-                    .successHandler(
-                        (r, s, a) -> {
-                          s.setContentType("application/json");
-                          s.getWriter().write("{\"authenticated\":true}");
-                        })
-                    .failureHandler((r, s, e) -> problem(s, 401, "INVALID_CREDENTIALS")))
-        .logout(
-            l ->
-                l.logoutUrl("/api/v1/auth/logout")
-                    .logoutSuccessHandler((r, s, a) -> s.setStatus(204)))
         .exceptionHandling(
             e ->
-                e.authenticationEntryPoint((r, s, x) -> problem(s, 401, "UNAUTHENTICATED"))
+                e.authenticationEntryPoint((r, s, x) -> problem(s, 401, "DEMO_ACCOUNT_REQUIRED"))
                     .accessDeniedHandler((r, s, x) -> problem(s, 403, "FORBIDDEN")))
         .build();
   }
@@ -75,10 +60,10 @@ public class SecurityConfig {
     response
         .getWriter()
         .write(
-            "{\"type\":\"urn:claims:problem:authentication\",\"title\":\"Access denied\",\"status\":"
+            "{\"type\":\"urn:claims:problem:access\",\"title\":\"Access denied\",\"status\":"
                 + status
                 + ",\"code\":\""
                 + code
-                + "\",\"detail\":\"Sign in and provide a valid CSRF token for writes.\"}");
+                + "\",\"detail\":\"Select a demo account and provide a valid CSRF token for writes.\"}");
   }
 }
